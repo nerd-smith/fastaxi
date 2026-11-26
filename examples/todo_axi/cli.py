@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastaxi import AXI, AxiError, Flag, response
+
+from . import store
+from .models import CloseResult, NewTodo, Status, Todo, TodoDetail
+
+app = AXI("todo-axi", description="Track todos for the current project", version="0.1.0")
+
+
+@app.home(next_steps=["{bin} view <id>", "{bin} add --title <title>"])
+def home() -> list[Todo]:
+    """Open todos, with an overdue count."""
+    todos = store.query(status=Status.open)
+    response.total(len(todos))
+    response.summary(overdue=sum(1 for t in todos if t.due and t.due < store.today()))
+    return todos[:10]
+
+
+@app.command(name="list", next_steps=["{bin} view <id>"])
+def list_todos(
+    status: Status = Status.open,
+    assignee: Annotated[str | None, Flag(metavar="login", aliases=["-a"], old_names=["--owner"])] = None,
+    limit: int = 50,
+) -> list[Todo]:
+    """List todos.
+
+    Args:
+        status: Filter by status.
+        assignee: Filter by assignee login.
+        limit: Maximum rows.
+
+    Examples:
+        todo-axi list --status done
+        todo-axi list --assignee alice --fields id,title,due
+    """
+    return store.query(status=status, assignee=assignee, limit=limit)
+
+
+@app.command()
+def view(id: int) -> TodoDetail:
+    """Show one todo with its body and comments.
+
+    Args:
+        id: Todo id.
+
+    Examples:
+        todo-axi view 42
+        todo-axi view 42 --full
+    """
+    todo = store.get(id)
+    if todo is None:
+        raise AxiError(f"todo {id} not found", help=["todo-axi list"])
+    return todo
+
+
+@app.command()
+def add(todo: NewTodo) -> TodoDetail:
+    """Create a todo.
+
+    Examples:
+        todo-axi add --title "Ship v1" --due 2026-12-15
+    """
+    return store.create(todo)
+
+
+@app.command()
+def close(id: int) -> CloseResult:
+    """Mark a todo done. Safe to repeat.
+
+    Args:
+        id: Todo id.
+    """
+    todo = store.get(id)
+    if todo is None:
+        raise AxiError(f"todo {id} not found", help=["todo-axi list"])
+    if todo.status is Status.done:
+        return CloseResult(result="already closed", id=id)
+    store.close(id)
+    return CloseResult(result="closed", id=id)

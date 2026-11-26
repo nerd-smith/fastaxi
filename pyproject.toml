@@ -1,0 +1,38 @@
+[project]
+name = "fastaxi"
+version = "0.1.0"
+description = "Build AXI (Agent eXperience Interface) CLIs from typed Python functions"
+readme = "README.md"
+authors = [
+    { name = "Jonathan Fuller", email = "302325384+jfuller88@users.noreply.github.com" }
+]
+requires-python = ">=3.10"
+dependencies = [
+    "griffe>=2.3.0",
+    "pydantic>=2.14.4",
+    "toon-format>=1.2.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.basedpyright]
+include = ["src", "tests", "examples"]
+extraPaths = ["examples"]
+pythonVersion = "3.10"
+typeCheckingMode = "strict"
