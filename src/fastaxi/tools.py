@@ -16,22 +16,22 @@ CSV text the CLI prints. For frameworks that want a raw JSON schema instead,
 
 from __future__ import annotations
 
-import difflib
 import inspect
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, create_model
 
-from .errors import AxiError, DefinitionError, UsageError
-from .params import ParamSpec, convert
-from .render import Rendered, encode, render
-from .response import Extras, collecting
+from .errors import AxiError, DefinitionError, UsageError, did_you_mean
+from .help import param_help, parse_docstring
+from .parsing import convert
+from .rendering import Rendered, encode
+from .response import Extras
 
 if TYPE_CHECKING:
-    from .app import AXI, Command, Group
+    from .axi import AXI, Command
 
 ErrorMode = Literal["return", "raise"]
 _NAME = re.compile(r"[^A-Za-z0-9_]+")
@@ -52,6 +52,7 @@ class ToolSpec:
 
 
 def tool_spec(fn: Callable[..., Any]) -> ToolSpec:
+    """The ``ToolSpec`` of a tool built by ``AXI.tools()``. Raises ``TypeError`` for any other function."""
     spec = getattr(fn, "__axi_tool__", None)
     if not isinstance(spec, ToolSpec):
         raise TypeError(f"{fn!r} was not built by AXI.tools()")
@@ -61,28 +62,12 @@ def tool_spec(fn: Callable[..., Any]) -> ToolSpec:
 # -- building -------------------------------------------------------------------
 
 
-def _walk(group: Group) -> Iterator[Command]:
-    from .app import Group
-
-    for child in group.children.values():  # user commands only: no setup
-        if isinstance(child, Group):
-            yield from _walk(child)
-        else:
-            yield child
-
-
 def _tool_name(prefix: str, cmd: Command) -> str:
-    parts = [prefix, *cmd.full_name.split()[1:]] if cmd.name else [prefix, "home"]
-    name = "_".join(_NAME.sub("_", p) for p in parts if p).strip("_")
+    parts = [prefix, *cmd.path.split()] if cmd.name else [prefix, "home"]
+    name = "_".join(_NAME.sub("_", part) for part in parts if part).strip("_")
     if not name or name[0].isdigit():
         name = "t_" + name
     return name[:64]
-
-
-def _param_help(cmd: Command, spec: ParamSpec) -> str:
-    from .help import param_help
-
-    return param_help(cmd, spec).rstrip(".")
 
 
 @dataclass
@@ -95,36 +80,52 @@ class _Param:
 
 def _params(cmd: Command) -> list[_Param]:
     out = [
-        _Param(s.name, s.annotation, s.default, _param_help(cmd, s))
-        for s in cmd.params
-        if not s.hidden
+        _Param(
+            spec.name,
+            spec.annotation,
+            spec.default,
+            param_help(cmd, spec).rstrip("."),
+        )
+        for spec in cmd.params
+        if not spec.hidden
     ]
     plan = cmd.plan
     if cmd.controls.fields:
-        rest = [f for f in plan.fields if f not in plan.defaults]
-        extra = f"; also available: {', '.join(rest)}" if rest else ""
-        out.append(_Param(
-            "fields",
-            list[str] | None,
-            None,
-            f"Fields to return (default: {', '.join(plan.defaults)}{extra}), or [\"all\"]",
-        ))
+        other_fields = [
+            field_name
+            for field_name in plan.fields
+            if field_name not in plan.defaults
+        ]
+        extra = (
+            f"; also available: {', '.join(other_fields)}"
+            if other_fields
+            else ""
+        )
+        out.append(
+            _Param(
+                "fields",
+                list[str] | None,
+                None,
+                f'Fields to return (default: {", ".join(plan.defaults)}{extra}), or ["all"]',
+            ),
+        )
     if cmd.controls.full:
-        out.append(_Param("full", bool, False, "Return long text without truncation"))
+        out.append(
+            _Param("full", bool, False, "Return long text without truncation"),
+        )
     return out
 
 
 def _docstring(cmd: Command, params: list[_Param], tool_name: str) -> str:
-    from .docs import parse_docstring
-    from .help import command_summary
-
-    doc = parse_docstring(cmd.fn)
-    summary = command_summary(cmd) or (doc.summary or f"Run {cmd.full_name}")
+    docstring = parse_docstring(cmd.fn)
+    summary = cmd.summary or f"Run {cmd.full_name}"
     if not cmd.name:
-        summary = f"{summary.rstrip('.')}. Call this first to see the current state."
+        summary = (
+            f"{summary.rstrip('.')}. Call this first to see the current state."
+        )
     lines = [summary]
-    if doc.description:
-        lines += ["", doc.description]
+    if docstring.description:
+        lines += ["", docstring.description]
     lines += [
         "",
         (
@@ -134,7 +135,9 @@ def _docstring(cmd: Command, params: list[_Param], tool_name: str) -> str:
     ]
     if params:
         lines += ["", "Args:"]
-        lines += [f"    {p.name}: {p.help or p.name}." for p in params]
+        lines += [
+            f"    {param.name}: {param.help or param.name}." for param in params
+        ]
     lines += [
         "",
         "Returns:",
@@ -143,23 +146,39 @@ def _docstring(cmd: Command, params: list[_Param], tool_name: str) -> str:
     return "\n".join(lines)
 
 
-def _signature(params: list[_Param]) -> tuple[inspect.Signature, dict[str, Any]]:
+def _signature(
+    params: list[_Param],
+) -> tuple[inspect.Signature, dict[str, Any]]:
     parameters: list[inspect.Parameter] = []
     annotations: dict[str, Any] = {}
-    for p in params:
-        annotation = Annotated[p.annotation, Field(description=p.help)] if p.help else p.annotation
-        annotations[p.name] = annotation
-        parameters.append(inspect.Parameter(p.name, inspect.Parameter.KEYWORD_ONLY, default=p.default,
-                                            annotation=annotation))
+    for param in params:
+        annotation = (
+            Annotated[param.annotation, Field(description=param.help)]
+            if param.help
+            else param.annotation
+        )
+        annotations[param.name] = annotation
+        parameters.append(
+            inspect.Parameter(
+                param.name,
+                inspect.Parameter.KEYWORD_ONLY,
+                default=param.default,
+                annotation=annotation,
+            ),
+        )
     annotations["return"] = str
     return inspect.Signature(parameters, return_annotation=str), annotations
 
 
 def _schema(name: str, params: list[_Param]) -> dict[str, Any]:
     fields: dict[str, Any] = {
-        p.name: (p.annotation, Field(description=p.help or None) if p.default is inspect.Parameter.empty
-                 else Field(default=p.default, description=p.help or None))
-        for p in params
+        param.name: (
+            param.annotation,
+            Field(description=param.help or None)
+            if param.default is inspect.Parameter.empty
+            else Field(default=param.default, description=param.help or None),
+        )
+        for param in params
     }
     model: type[BaseModel] = create_model(f"{name}_args", **fields)
     return model.model_json_schema()
@@ -168,21 +187,32 @@ def _schema(name: str, params: list[_Param]) -> dict[str, Any]:
 # -- running --------------------------------------------------------------------
 
 
-def _prepare(cmd: Command, kwargs: dict[str, Any]) -> tuple[dict[str, Any], list[str] | None, bool]:
-    controls = {c for c, on in (("fields", cmd.controls.fields), ("full", cmd.controls.full)) if on}
-    allowed = {s.name for s in cmd.params if not s.hidden} | controls
+def _prepare(
+    cmd: Command,
+    kwargs: dict[str, Any],
+) -> tuple[dict[str, Any], list[str] | None, bool]:
+    controls = {
+        control
+        for control, enabled in (
+            ("fields", cmd.controls.fields),
+            ("full", cmd.controls.full),
+        )
+        if enabled
+    }
+    allowed = {spec.name for spec in cmd.params if not spec.hidden} | controls
     unknown = sorted(set(kwargs) - allowed)
     if unknown:
-        close = difflib.get_close_matches(unknown[0], sorted(allowed), n=1)
         raise UsageError(
             f"unknown argument {unknown[0]}",
-            hint=f"did you mean {close[0]}?" if close else None,
+            hint=did_you_mean(unknown[0], sorted(allowed)),
             arguments=sorted(allowed),
         )
-    raw = {k: v for k, v in kwargs.items() if k not in controls}
+    raw = {key: value for key, value in kwargs.items() if key not in controls}
     values = convert(cmd.params, raw, style="tool")
     fields_arg = kwargs.get("fields") if cmd.controls.fields else None
-    fields = cmd.plan.resolve_fields(",".join(fields_arg) if fields_arg else None)
+    fields = cmd.plan.resolve_fields(
+        ",".join(fields_arg) if fields_arg else None,
+    )
     return values, fields, bool(kwargs.get("full", False))
 
 
@@ -192,13 +222,16 @@ def _text(rendered: Rendered) -> str:
 
 
 def _finish(
-    cmd: Command, tool_name: str, result: object, extras: Extras, fields: list[str] | None, full: bool
+    cmd: Command,
+    tool_name: str,
+    result: object,
+    extras: Extras,
+    fields: list[str] | None,
+    full: bool,
 ) -> str:
-    rendered = render(
+    rendered = cmd.render(
         result,
-        cmd.plan,
-        cmd.finish_extras(extras),
-        fmt=cmd.plan.format,
+        extras,
         fields=fields,
         full=full,
         full_command=f"call {tool_name} again with full=true",
@@ -210,20 +243,25 @@ def _failure(exc: Exception, errors: ErrorMode) -> str:
     if isinstance(exc, AxiError):
         text = encode(exc.to_dict()).rstrip()
     else:
-        text = encode({"error": f"internal error ({type(exc).__name__})"}).rstrip()
+        text = encode(
+            {"error": f"internal error ({type(exc).__name__})"},
+        ).rstrip()
     if errors == "raise":
         raise AxiToolError(text) from exc
     return text
 
 
-def _make_tool(cmd: Command, tool_name: str, errors: ErrorMode) -> Callable[..., Any]:
+def _make_tool(
+    cmd: Command,
+    tool_name: str,
+    errors: ErrorMode,
+) -> Callable[..., Any]:
     if inspect.iscoroutinefunction(cmd.fn):
 
         async def async_tool(**kwargs: Any) -> str:
             try:
                 values, fields, full = _prepare(cmd, kwargs)
-                with collecting(cmd.new_extras()) as extras:
-                    result = await cmd.fn(**values)
+                result, extras = await cmd.ainvoke(values)
                 return _finish(cmd, tool_name, result, extras, fields, full)
             except Exception as exc:  # noqa: BLE001 - the tool's error boundary
                 return _failure(exc, errors)
@@ -233,8 +271,7 @@ def _make_tool(cmd: Command, tool_name: str, errors: ErrorMode) -> Callable[...,
     def tool(**kwargs: Any) -> str:
         try:
             values, fields, full = _prepare(cmd, kwargs)
-            with collecting(cmd.new_extras()) as extras:
-                result = cmd.fn(**values)
+            result, extras = cmd.invoke(values)
             return _finish(cmd, tool_name, result, extras, fields, full)
         except Exception as exc:  # noqa: BLE001 - the tool's error boundary
             return _failure(exc, errors)
@@ -251,31 +288,43 @@ def build_tools(
     home: bool = True,
     errors: ErrorMode = "return",
 ) -> list[Callable[..., Any]]:
+    """Build the tools for ``AXI.tools()``; see that method for the options."""
     prefix = app.name if prefix is None else prefix
-    commands: list[Command] = ([app.home_command] if home and app.home_command else []) + list(_walk(app))
-    wanted = {" ".join(c.split()) for c in include} if include else None
-    skipped = {" ".join(c.split()) for c in exclude or []}
+    commands = [
+        command_path
+        for command_path in app.commands(builtins=False)
+        if home or command_path is not app.home_command
+    ]
+    wanted = (
+        {" ".join(command_path.split()) for command_path in include}
+        if include
+        else None
+    )
+    skipped = {" ".join(command_path.split()) for command_path in exclude or []}
 
     tools: list[Callable[..., Any]] = []
     seen: set[str] = set()
     for cmd in commands:
-        path = " ".join(cmd.full_name.split()[1:]) or "home"
+        path = cmd.path or "home"
         if (wanted is not None and path not in wanted) or path in skipped:
             continue
         name = _tool_name(prefix, cmd)
         if name in seen:
-            raise DefinitionError(f"two commands map to the tool name {name!r}; pass prefix= or exclude=")
+            raise DefinitionError(
+                f"two commands map to the tool name {name!r}; pass prefix= or exclude=",
+            )
         seen.add(name)
         params = _params(cmd)
         fn = _make_tool(cmd, name, errors)
         signature, annotations = _signature(params)
-        doc = _docstring(cmd, params, name)
+        docstring = _docstring(cmd, params, name)
         fn.__name__ = fn.__qualname__ = name
-        fn.__doc__ = doc
+        fn.__doc__ = docstring
         fn.__signature__ = signature  # type: ignore[attr-defined]
         fn.__annotations__ = annotations
         fn.__module__ = getattr(cmd.fn, "__module__", __name__)
-        description = doc.split("\n\nArgs:")[0].split("\n\nReturns:")[0]
-        fn.__axi_tool__ = ToolSpec(name, description, _schema(name, params), cmd.full_name)  # type: ignore[attr-defined]
+        description = docstring.split("\n\nArgs:")[0].split("\n\nReturns:")[0]
+        spec = ToolSpec(name, description, _schema(name, params), cmd.full_name)
+        fn.__axi_tool__ = spec  # type: ignore[attr-defined]
         tools.append(fn)
     return tools

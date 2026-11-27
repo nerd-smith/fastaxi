@@ -1,9 +1,3 @@
-"""Turn a command's return value into stdout (and, for CSV, stderr) text.
-
-Command results are converted to JSON-shaped data once, at the boundary
-(``to_json``); everything after that works on the ``JSON`` type.
-"""
-
 from __future__ import annotations
 
 import csv
@@ -14,11 +8,19 @@ from typing import TypeAlias, Union, cast
 
 import toon_format
 
-from ._records import record_fields, to_jsonable
+from ._typing import record_fields, to_jsonable
+from .output import OutputPlan, plural, truncations
 from .response import Extras
-from .schema import OutputPlan, plural, truncations
 
-JSON: TypeAlias = Union[str, int, float, bool, None, "list[JSON]", "dict[str, JSON]"]
+JSON: TypeAlias = Union[
+    str,
+    int,
+    float,
+    bool,
+    None,
+    "list[JSON]",
+    "dict[str, JSON]",
+]
 JSONObject: TypeAlias = "dict[str, JSON]"
 
 ELLIPSIS = "…"
@@ -26,6 +28,8 @@ ELLIPSIS = "…"
 
 @dataclass
 class Rendered:
+    """Text to write: ``stdout``, and for CSV output the metadata that goes to ``stderr``."""
+
     stdout: str
     stderr: str = ""
 
@@ -36,6 +40,7 @@ def to_json(value: object) -> JSON:
 
 
 def encode(data: object) -> str:
+    """``data`` as TOON text."""
     return toon_format.encode(to_json(data))
 
 
@@ -69,13 +74,17 @@ def _truncate(value: JSON, limit: int) -> tuple[JSON, int | None]:
 
 
 def _csv(rows: list[JSON], columns: list[str]) -> str:
-    buf = io.StringIO()
-    writer = csv.writer(buf, lineterminator="\n")
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(columns)
     for row in rows:
-        cells = [row.get(c) for c in columns] if isinstance(row, dict) else [row]
-        writer.writerow([_csv_cell(v) for v in cells])
-    return buf.getvalue()
+        cells = (
+            [row.get(column) for column in columns]
+            if isinstance(row, dict)
+            else [row]
+        )
+        writer.writerow([_csv_cell(value) for value in cells])
+    return buffer.getvalue()
 
 
 def _csv_cell(value: JSON) -> str | int | float:
@@ -84,15 +93,25 @@ def _csv_cell(value: JSON) -> str | int | float:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (list, dict)):
-        return toon_format.encode(value)  # unreachable for CSV-eligible records; keep it readable anyway
+        return toon_format.encode(
+            value,
+        )  # unreachable for CSV-eligible records; keep it readable anyway
     return value
 
 
-def _with_extras(data: JSONObject, extras: Extras, more_help: list[str], *, empty: bool = False) -> JSONObject:
+def _with_extras(
+    data: JSONObject,
+    extras: Extras,
+    more_help: list[str],
+    *,
+    empty: bool = False,
+) -> JSONObject:
     """Add summary keys and suggestions (after any ``help`` the value already had)."""
     data.update(cast(JSONObject, to_json(extras.summary)))
     existing = data.pop("help", None)
-    help_lines: list[JSON] = list(existing) if isinstance(existing, list) else []
+    help_lines: list[JSON] = (
+        list(existing) if isinstance(existing, list) else []
+    )
     help_lines += [*extras.steps(empty=empty), *more_help]
     if help_lines:
         data["help"] = help_lines
@@ -104,21 +123,43 @@ def render(
     plan: OutputPlan,
     extras: Extras,
     *,
-    fmt: str,
+    output_format: str,
     fields: list[str] | None,
     full: bool,
     full_command: str,
 ) -> Rendered:
+    """Turn a command's result into output text.
+
+    ``fields`` is the resolved ``--fields`` selection (None shows everything),
+    ``full`` turns off truncation, and ``full_command`` is suggested when
+    something was truncated.
+    """
     if isinstance(result, str):
         return Rendered(result)
     if isinstance(result, (list, tuple)):
         items = list(cast("Sequence[object]", result))
         if not plan.is_list:  # unannotated command: show every field
             first = type(items[0]) if items else None
-            record = first if first is not None and record_fields(first) is not None else None
-            plan = OutputPlan(shape="list", record=record, items_key=plural(record.__name__) if record else "items")
-            fmt, fields = "toon", None
-        return _render_list(items, plan, extras, fmt=fmt, fields=fields, full=full, full_command=full_command)
+            record = (
+                first
+                if first is not None and record_fields(first) is not None
+                else None
+            )
+            plan = OutputPlan(
+                shape="list",
+                record=record,
+                items_key=plural(record.__name__) if record else "items",
+            )
+            output_format, fields = "toon", None
+        return _render_list(
+            items,
+            plan,
+            extras,
+            output_format=output_format,
+            fields=fields,
+            full=full,
+            full_command=full_command,
+        )
     if result is None:
         return Rendered(encode(_with_extras({"result": "ok"}, extras, [])))
     data = to_json(result)
@@ -126,17 +167,18 @@ def render(
         return Rendered(encode(data))
     limits = {} if full else truncations(type(result))
     out: JSONObject = {}
-    cut = False
+    truncated = False
     for key, value in data.items():
         if key in limits:
             value, length = _truncate(value, limits[key])
-            out[key] = value
             if length is not None:
-                out[f"{key}_truncated"] = f"{limits[key]} of {length} chars"
-                cut = True
-        else:
-            out[key] = value
-    return Rendered(encode(_with_extras(out, extras, [full_command] if cut else [])))
+                # say how much was cut right where it was cut
+                value = f"{value} ({limits[key]} of {length} chars)"
+                truncated = True
+        out[key] = value
+    return Rendered(
+        encode(_with_extras(out, extras, [full_command] if truncated else [])),
+    )
 
 
 def _render_list(
@@ -144,41 +186,56 @@ def _render_list(
     plan: OutputPlan,
     extras: Extras,
     *,
-    fmt: str,
+    output_format: str,
     fields: list[str] | None,
     full: bool,
     full_command: str,
 ) -> Rendered:
     if not items:
-        msg = extras.empty or f"no {plan.items_key} found"
-        return Rendered(encode(_with_extras({"result": msg}, extras, [], empty=True)))
+        message = extras.empty or f"no {plan.items_key} found"
+        return Rendered(
+            encode(_with_extras({"result": message}, extras, [], empty=True)),
+        )
 
     rows = [to_json(item) for item in items]
     record = plan.record or type(items[0])
     limits = {} if full else truncations(record)
     if fields is not None:  # only what is shown can be "cut"
-        shown = {f.split(".")[0] for f in fields}
-        limits = {k: v for k, v in limits.items() if k in shown}
-    cut = False
+        shown = {field_path.split(".")[0] for field_path in fields}
+        limits = {
+            field_name: limit
+            for field_name, limit in limits.items()
+            if field_name in shown
+        }
+    truncated = False
     for row in rows:
         if isinstance(row, dict):
             for key, limit in limits.items():
                 if key in row:
                     row[key], length = _truncate(row[key], limit)
-                    cut = cut or length is not None
+                    truncated = truncated or length is not None
     if fields is not None:
-        rows = [project(r, fields) if isinstance(r, dict) else r for r in rows]
+        rows = [
+            project(row, fields) if isinstance(row, dict) else row
+            for row in rows
+        ]
 
     count = len(rows)
     total = extras.total if extras.total is not None else count
-    meta = _with_extras({"count": f"{count} of {total} total"}, extras, [full_command] if cut else [])
+    metadata = _with_extras(
+        {"count": f"{count} of {total} total"},
+        extras,
+        [full_command] if truncated else [],
+    )
 
-    if fmt == "csv":
-        columns = fields or (list(rows[0]) if isinstance(rows[0], dict) else ["value"])
-        return Rendered(_csv(rows, columns), encode(meta))
+    if output_format == "csv":
+        columns = fields or (
+            list(rows[0]) if isinstance(rows[0], dict) else ["value"]
+        )
+        return Rendered(_csv(rows, columns), encode(metadata))
 
-    help_lines = meta.pop("help", None)
-    data: JSONObject = {**meta, plan.items_key: rows}
+    help_lines = metadata.pop("help", None)
+    data: JSONObject = {**metadata, plan.items_key: rows}
     if help_lines is not None:
         data["help"] = help_lines
     return Rendered(encode(data))

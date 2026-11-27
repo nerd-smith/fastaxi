@@ -24,10 +24,17 @@ import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import cast
 
-Scope = Literal["user", "project"]
-Status = Literal["installed", "updated", "unchanged", "outdated", "removed", "absent", "error"]
+from ._managed import (
+    Scope,
+    Status,
+    TargetResult,
+    is_managed,
+    remove_managed,
+    resolve_dirs,
+    write_managed,
+)
 
 DEFAULT_TIMEOUT_SECONDS = 10
 OPENCODE_MANAGED_PREFIX = "fastaxi managed opencode plugin:"
@@ -37,23 +44,28 @@ JSONDict = dict[str, object]
 
 @dataclass
 class Targets:
+    """The files hooks are written to, for one scope."""
+
     claude_settings: Path
     codex_hooks: Path
     codex_config: Path  # always user-level
     opencode_plugin: Path
 
 
-@dataclass
-class TargetResult:
-    agent: str
-    path: str
-    status: Status
-    detail: str = ""
-
-
-def targets_for(marker: str, *, scope: Scope, home: Path, project_dir: Path) -> Targets:
-    root = project_dir.resolve() if scope == "project" else home
-    plugin_dir = root / ".opencode" / "plugins" if scope == "project" else home / ".config" / "opencode" / "plugins"
+def targets_for(
+    marker: str,
+    *,
+    scope: Scope,
+    home: Path | None = None,
+    project_dir: Path | None = None,
+) -> Targets:
+    """Where each agent's hook goes for ``scope``. ``home`` and ``project_dir`` default to the real ones."""
+    root, home = resolve_dirs(scope, home, project_dir)
+    plugin_dir = (
+        root / ".opencode" / "plugins"
+        if scope == "project"
+        else home / ".config" / "opencode" / "plugins"
+    )
     return Targets(
         claude_settings=root / ".claude" / "settings.json",
         codex_hooks=root / ".codex" / "hooks.json",
@@ -63,6 +75,7 @@ def targets_for(marker: str, *, scope: Scope, home: Path, project_dir: Path) -> 
 
 
 def opencode_plugin_id(marker: str) -> str:
+    """File-safe OpenCode plugin id for ``marker``: ``axi-<marker>``."""
     return "axi-" + re.sub(r"[^A-Za-z0-9._-]+", "_", marker)
 
 
@@ -75,9 +88,9 @@ def hook_command(exec_path: str, marker: str) -> str:
     The bare name is used when it resolves on PATH to the same file (so the hook
     survives reinstalls into a different location); otherwise the absolute path.
     """
-    real = os.path.realpath(exec_path)
+    real_path = os.path.realpath(exec_path)
     found = shutil.which(marker)
-    if found and os.path.realpath(found) == real:
+    if found and os.path.realpath(found) == real_path:
         return marker
     return os.path.abspath(exec_path)
 
@@ -86,7 +99,11 @@ def installable_exec(exec_path: str) -> str | None:
     """Why ``exec_path`` cannot be used as a hook command, or None if it can."""
     if not exec_path:
         return "cannot tell which executable is running"
-    if exec_path.endswith(".py") or os.path.basename(exec_path) in ("python", "python3", "-c"):
+    if exec_path.endswith(".py") or os.path.basename(exec_path) in (
+        "python",
+        "python3",
+        "-c",
+    ):
         return "running from source (python -m / a .py file); install the tool and run setup from its executable"
     if not (os.path.isfile(exec_path) and os.access(exec_path, os.X_OK)):
         return f"{exec_path} is not an executable file"
@@ -112,17 +129,27 @@ def _is_managed(hook: object, marker: str) -> bool:
 
 
 def _group_hooks(group: object) -> list[object] | None:
-    obj = _obj(group)
-    return _arr(obj.get("hooks")) if obj is not None else None
+    group_dict = _obj(group)
+    return _arr(group_dict.get("hooks")) if group_dict is not None else None
 
 
 def has_managed_hook(settings: JSONDict, marker: str) -> bool:
+    """Whether ``settings`` has a SessionStart hook whose command mentions ``marker``."""
     hooks = _obj(settings.get("hooks"))
     groups = _arr(hooks.get("SessionStart")) if hooks is not None else None
-    return any(_is_managed(h, marker) for g in groups or [] for h in _group_hooks(g) or [])
+    return any(
+        _is_managed(hook, marker)
+        for group in groups or []
+        for hook in _group_hooks(group) or []
+    )
 
 
-def with_hook(settings: JSONDict, marker: str, command: str, timeout: int) -> tuple[JSONDict, bool]:
+def with_hook(
+    settings: JSONDict,
+    marker: str,
+    command: str,
+    timeout: int,
+) -> tuple[JSONDict, bool]:
     """Return settings with exactly one managed SessionStart hook, and whether anything changed."""
     updated = cast(JSONDict, json.loads(json.dumps(settings)))
     hooks = _obj(updated.get("hooks"))
@@ -131,7 +158,11 @@ def with_hook(settings: JSONDict, marker: str, command: str, timeout: int) -> tu
         updated["hooks"] = hooks
     groups = _arr(hooks.get("SessionStart")) or []
 
-    wanted: JSONDict = {"type": "command", "command": command, "timeout": timeout}
+    wanted: JSONDict = {
+        "type": "command",
+        "command": command,
+        "timeout": timeout,
+    }
     found = False
     kept_groups: list[object] = []
     for group in groups:
@@ -156,6 +187,7 @@ def with_hook(settings: JSONDict, marker: str, command: str, timeout: int) -> tu
 
 
 def without_hook(settings: JSONDict, marker: str) -> tuple[JSONDict, bool]:
+    """Return settings without this tool's SessionStart hooks (dropping emptied groups), and whether anything changed."""
     if not has_managed_hook(settings, marker):
         return settings, False
     updated = cast(JSONDict, json.loads(json.dumps(settings)))
@@ -166,7 +198,7 @@ def without_hook(settings: JSONDict, marker: str) -> tuple[JSONDict, bool]:
         if group_obj is None or entries is None:
             groups.append(group)
             continue
-        kept = [h for h in entries if not _is_managed(h, marker)]
+        kept = [hook for hook in entries if not _is_managed(hook, marker)]
         if kept:
             group_obj["hooks"] = kept
             groups.append(group_obj)
@@ -201,18 +233,20 @@ _HOOKS_FLAG = re.compile(r"^\s*hooks\s*=\s*(true|false)\s*(?:#.*)?$")
 
 def with_codex_hooks_feature(content: str) -> tuple[str, bool]:
     """Ensure ``[features] hooks = true`` without disturbing the rest of the file."""
-    nl = "\r\n" if "\r\n" in content else "\n"
+    newline = "\r\n" if "\r\n" in content else "\n"
     if not content.strip():
-        return f"[features]{nl}hooks = true{nl}", True
+        return f"[features]{newline}hooks = true{newline}", True
     lines = re.split(r"\r?\n", content)
     in_features = saw_features = False
-    for i, line in enumerate(lines):
+    for index, line in enumerate(lines):
         table = _TABLE.match(line)
         if table:
             if in_features:
-                lines.insert(i, "hooks = true")
-                return nl.join(lines), True
-            in_features = table.group(1) == "[" and table.group(2).strip() == "features"
+                lines.insert(index, "hooks = true")
+                return newline.join(lines), True
+            in_features = (
+                table.group(1) == "[" and table.group(2).strip() == "features"
+            )
             saw_features = saw_features or in_features
             continue
         if in_features:
@@ -220,21 +254,24 @@ def with_codex_hooks_feature(content: str) -> tuple[str, bool]:
             if flag:
                 if flag.group(1) == "true":
                     return content, False
-                lines[i] = line.replace("false", "true", 1)
-                return nl.join(lines), True
+                lines[index] = line.replace("false", "true", 1)
+                return newline.join(lines), True
     if saw_features:
-        return content + ("" if content.endswith(nl) else nl) + f"hooks = true{nl}", True
-    sep = nl if content.endswith(nl) else nl + nl
-    return f"{content}{sep}[features]{nl}hooks = true{nl}", True
+        return content + (
+            "" if content.endswith(newline) else newline
+        ) + f"hooks = true{newline}", True
+    separator = newline if content.endswith(newline) else newline + newline
+    return f"{content}{separator}[features]{newline}hooks = true{newline}", True
 
 
 # -- OpenCode plugin -----------------------------------------------------------
 
 
 def opencode_plugin_source(marker: str, command: str, timeout: int) -> str:
+    """JavaScript for an OpenCode plugin that adds the home view to each session's system prompt."""
     # Adapted from axi-sdk-js (MIT, https://github.com/kunchenguid/axi). One default
     # export works for both OpenCode 2 (`id` + `setup`) and OpenCode 1 (`server`).
-    managed = f"{OPENCODE_MANAGED_PREFIX} {marker}"
+    managed = _plugin_tag(marker)
     return f"""// {managed}
 // Generated by fastaxi. Safe to edit only if you remove the managed marker above.
 import {{ spawn }} from "node:child_process";
@@ -317,8 +354,8 @@ export default {{
 """
 
 
-def _is_managed_plugin(path: Path, marker: str) -> bool:
-    return path.exists() and f"{OPENCODE_MANAGED_PREFIX} {marker}" in path.read_text("utf-8")
+def _plugin_tag(marker: str) -> str:
+    return f"{OPENCODE_MANAGED_PREFIX} {marker}"
 
 
 # -- public operations ---------------------------------------------------------
@@ -334,81 +371,159 @@ def install(
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> list[TargetResult]:
     """Install or repair all hooks. Safe to run repeatedly."""
-    t = targets_for(marker, scope=scope, home=home or Path.home(), project_dir=project_dir or Path.cwd())
+    targets = targets_for(
+        marker,
+        scope=scope,
+        home=home,
+        project_dir=project_dir,
+    )
     results: list[TargetResult] = []
 
-    for agent, path in (("claude-code", t.claude_settings), ("codex", t.codex_hooks)):
+    for agent, path in (
+        ("claude-code", targets.claude_settings),
+        ("codex", targets.codex_hooks),
+    ):
         try:
             current = _read_json(path)
-            had = has_managed_hook(current, marker)
+            had_hook = has_managed_hook(current, marker)
             updated, changed = with_hook(current, marker, command, timeout)
             if changed:
                 _write_json(path, updated)
-            status: Status = ("updated" if had else "installed") if changed else "unchanged"
+            status: Status = (
+                ("updated" if had_hook else "installed")
+                if changed
+                else "unchanged"
+            )
             results.append(TargetResult(agent, str(path), status))
         except (OSError, ValueError) as exc:
             results.append(TargetResult(agent, str(path), "error", str(exc)))
 
     try:
-        content = t.codex_config.read_text("utf-8") if t.codex_config.exists() else ""
+        content = (
+            targets.codex_config.read_text("utf-8")
+            if targets.codex_config.exists()
+            else ""
+        )
         new_content, changed = with_codex_hooks_feature(content)
         if changed:
-            t.codex_config.parent.mkdir(parents=True, exist_ok=True)
-            t.codex_config.write_text(new_content, "utf-8")
-        results.append(TargetResult("codex-feature", str(t.codex_config), "installed" if changed else "unchanged"))
+            targets.codex_config.parent.mkdir(parents=True, exist_ok=True)
+            targets.codex_config.write_text(new_content, "utf-8")
+        results.append(
+            TargetResult(
+                "codex-feature",
+                str(targets.codex_config),
+                "installed" if changed else "unchanged",
+            ),
+        )
     except OSError as exc:
-        results.append(TargetResult("codex-feature", str(t.codex_config), "error", str(exc)))
+        results.append(
+            TargetResult(
+                "codex-feature",
+                str(targets.codex_config),
+                "error",
+                str(exc),
+            ),
+        )
 
-    plugin = t.opencode_plugin
-    try:
-        source = opencode_plugin_source(marker, command, timeout)
-        if plugin.exists() and not _is_managed_plugin(plugin, marker):
-            results.append(TargetResult("opencode", str(plugin), "error", "refusing to overwrite an unmanaged plugin"))
-        elif plugin.exists() and plugin.read_text("utf-8") == source:
-            results.append(TargetResult("opencode", str(plugin), "unchanged"))
-        else:
-            existed = plugin.exists()
-            plugin.parent.mkdir(parents=True, exist_ok=True)
-            plugin.write_text(source, "utf-8")
-            results.append(TargetResult("opencode", str(plugin), "updated" if existed else "installed"))
-    except OSError as exc:
-        results.append(TargetResult("opencode", str(plugin), "error", str(exc)))
+    source = opencode_plugin_source(marker, command, timeout)
+    results.append(
+        write_managed(
+            "opencode",
+            targets.opencode_plugin,
+            source,
+            _plugin_tag(marker),
+            "plugin",
+        ),
+    )
     return results
 
 
 def status(
-    marker: str, *, scope: Scope = "user", home: Path | None = None, project_dir: Path | None = None
+    marker: str,
+    *,
+    scope: Scope = "user",
+    home: Path | None = None,
+    project_dir: Path | None = None,
 ) -> list[TargetResult]:
     """Report what is installed. Never writes."""
-    t = targets_for(marker, scope=scope, home=home or Path.home(), project_dir=project_dir or Path.cwd())
+    targets = targets_for(
+        marker,
+        scope=scope,
+        home=home,
+        project_dir=project_dir,
+    )
     results: list[TargetResult] = []
-    for agent, path in (("claude-code", t.claude_settings), ("codex", t.codex_hooks)):
+    for agent, path in (
+        ("claude-code", targets.claude_settings),
+        ("codex", targets.codex_hooks),
+    ):
         try:
             installed = has_managed_hook(_read_json(path), marker)
-            results.append(TargetResult(agent, str(path), "installed" if installed else "absent"))
+            results.append(
+                TargetResult(
+                    agent,
+                    str(path),
+                    "installed" if installed else "absent",
+                ),
+            )
         except (OSError, ValueError) as exc:
             results.append(TargetResult(agent, str(path), "error", str(exc)))
     try:
-        content = t.codex_config.read_text("utf-8") if t.codex_config.exists() else ""
+        content = (
+            targets.codex_config.read_text("utf-8")
+            if targets.codex_config.exists()
+            else ""
+        )
         enabled = not with_codex_hooks_feature(content)[1]
-        results.append(TargetResult("codex-feature", str(t.codex_config), "installed" if enabled else "absent"))
+        results.append(
+            TargetResult(
+                "codex-feature",
+                str(targets.codex_config),
+                "installed" if enabled else "absent",
+            ),
+        )
     except OSError as exc:
-        results.append(TargetResult("codex-feature", str(t.codex_config), "error", str(exc)))
-    plugin_installed = _is_managed_plugin(t.opencode_plugin, marker)
-    results.append(TargetResult("opencode", str(t.opencode_plugin), "installed" if plugin_installed else "absent"))
+        results.append(
+            TargetResult(
+                "codex-feature",
+                str(targets.codex_config),
+                "error",
+                str(exc),
+            ),
+        )
+    plugin_installed = is_managed(targets.opencode_plugin, _plugin_tag(marker))
+    results.append(
+        TargetResult(
+            "opencode",
+            str(targets.opencode_plugin),
+            "installed" if plugin_installed else "absent",
+        ),
+    )
     return results
 
 
 def uninstall(
-    marker: str, *, scope: Scope = "user", home: Path | None = None, project_dir: Path | None = None
+    marker: str,
+    *,
+    scope: Scope = "user",
+    home: Path | None = None,
+    project_dir: Path | None = None,
 ) -> list[TargetResult]:
     """Remove only this tool's managed entries.
 
     The Codex ``[features] hooks`` flag is left alone: other tools may rely on it.
     """
-    t = targets_for(marker, scope=scope, home=home or Path.home(), project_dir=project_dir or Path.cwd())
+    targets = targets_for(
+        marker,
+        scope=scope,
+        home=home,
+        project_dir=project_dir,
+    )
     results: list[TargetResult] = []
-    for agent, path in (("claude-code", t.claude_settings), ("codex", t.codex_hooks)):
+    for agent, path in (
+        ("claude-code", targets.claude_settings),
+        ("codex", targets.codex_hooks),
+    ):
         try:
             if not path.exists():
                 results.append(TargetResult(agent, str(path), "absent"))
@@ -416,18 +531,21 @@ def uninstall(
             updated, changed = without_hook(_read_json(path), marker)
             if changed:
                 _write_json(path, updated)
-            results.append(TargetResult(agent, str(path), "removed" if changed else "absent"))
+            results.append(
+                TargetResult(
+                    agent,
+                    str(path),
+                    "removed" if changed else "absent",
+                ),
+            )
         except (OSError, ValueError) as exc:
             results.append(TargetResult(agent, str(path), "error", str(exc)))
-    plugin = t.opencode_plugin
-    try:
-        if not plugin.exists():
-            results.append(TargetResult("opencode", str(plugin), "absent"))
-        elif _is_managed_plugin(plugin, marker):
-            plugin.unlink()
-            results.append(TargetResult("opencode", str(plugin), "removed"))
-        else:
-            results.append(TargetResult("opencode", str(plugin), "error", "refusing to remove an unmanaged plugin"))
-    except OSError as exc:
-        results.append(TargetResult("opencode", str(plugin), "error", str(exc)))
+    results.append(
+        remove_managed(
+            "opencode",
+            targets.opencode_plugin,
+            _plugin_tag(marker),
+            "plugin",
+        ),
+    )
     return results

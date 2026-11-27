@@ -1,17 +1,44 @@
 [project]
 name = "fastaxi"
 version = "0.1.0"
+authors = [
+    { name = "Nerd Smith", email = "32527006+nerd-smith@users.noreply.github.com" },
+]
 description = "Build AXI (Agent eXperience Interface) CLIs from typed Python functions"
 readme = "README.md"
-authors = [
-    { name = "Jonathan Fuller", email = "302325384+jfuller88@users.noreply.github.com" }
-]
 requires-python = ">=3.10"
-dependencies = [
-    "griffe>=2.3.0",
-    "pydantic>=2.14.4",
-    "toon-format>=1.2.0",
+classifiers = [
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python",
+    "Topic :: Internet",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Software Development",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: Pydantic",
+    "Framework :: Pydantic :: 2",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
+    "Topic :: Internet :: WWW/HTTP",
 ]
+license = "MIT"
+license-files = ["LICEN[CS]E*"]
+
+[project.urls]
+Homepage = "https://github.com/nerd-smith/fastaxi"
 
 [build-system]
 requires = ["hatchling"]
@@ -21,15 +48,42 @@ build-backend = "hatchling.build"
 dev = [
     "basedpyright>=1.40.2",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+docs = ["mkdocs-material>=9.7.7", "mkdocstrings[python]>=1.0.6"]
 
 [tool.ruff]
-line-length = 120
+line-length = 80
 target-version = "py310"
+
+[tool.ruff.lint]
+# Every public class, function and method needs a docstring. Constructors and magic
+# methods are documented on their class instead; modules only need one when they
+# have something to say beyond their name.
+extend-select = ["D1", "TID252"]
+ignore = ["D100", "D104", "D105", "D107"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Sibling imports (`from .x`) are fine; reaching up (`from ..x`) must be absolute.
+ban-relative-imports = "parents"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D1"]
+"examples/**" = ["D1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+required_plugins = ["pytest-cov"]
+# Measure coverage on every run (settings below); pass --no-cov to skip it.
+addopts = ["--cov", "--cov-report=term-missing"]
+
+[tool.coverage.run]
+source = ["fastaxi"]
+branch = true
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "@overload"]
 
 [tool.basedpyright]
 include = ["src", "tests", "examples"]

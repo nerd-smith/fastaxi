@@ -1,8 +1,7 @@
-"""Structured errors. All of them are rendered as TOON on stdout."""
-
 from __future__ import annotations
 
-from collections.abc import Sequence
+import difflib
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 
@@ -32,6 +31,7 @@ class AxiError(Exception):
             self.code = code
 
     def to_dict(self) -> dict[str, Any]:
+        """The error as data for output: ``error``, ``hint``, any extra keys, then ``help``."""
         data: dict[str, Any] = {"error": self.message}
         if self.hint:
             data["hint"] = self.hint
@@ -49,3 +49,9 @@ class UsageError(AxiError):
 
 class DefinitionError(TypeError):
     """The AXI itself is defined incorrectly (raised at registration time)."""
+
+
+def did_you_mean(word: str, options: Iterable[str]) -> str | None:
+    """A ``"did you mean X?"`` hint for the closest of ``options``, or None."""
+    close = difflib.get_close_matches(word, list(options), n=1)
+    return f"did you mean {close[0]}?" if close else None

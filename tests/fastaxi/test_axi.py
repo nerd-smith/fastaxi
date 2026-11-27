@@ -9,9 +9,9 @@ import pytest
 from pydantic import BaseModel, Field
 
 from fastaxi import AXI, Arg, DefinitionError, Flag
-from fastaxi.app import Invoke
+from fastaxi.axi import Invoke
 
-SRC = str(Path(__file__).resolve().parents[1] / "src")
+SRC = str(Path(__file__).resolve().parents[2] / "src")
 
 
 def make_app() -> AXI:
@@ -35,7 +35,12 @@ def make_app() -> AXI:
             n: A number.
         """
         text = " ".join(words)
-        return {"text": text.upper() if upper else text, "color": color, "level": level, "n": n}
+        return {
+            "text": text.upper() if upper else text,
+            "color": color,
+            "level": level,
+            "n": n,
+        }
 
     @app.command()
     def boom() -> dict[str, object]:
@@ -67,25 +72,68 @@ def run() -> Invoke:
 
 
 def test_positional_list_bools_and_separator(run: Invoke) -> None:
-    r = run(["echo", "a", "b", "--upper", "--no-color", "--level", "high", "--n", "-5"])
+    """
+    GIVEN a command with a list argument, bool flags and a number flag
+    WHEN it is called with words, --upper, --no-color and a negative number
+    THEN the words are joined, the bools are set and -5 is read as a value
+    AND anything after -- is treated as a positional argument
+    AND --upper=false turns the flag off
+    """
+    r = run(
+        [
+            "echo",
+            "a",
+            "b",
+            "--upper",
+            "--no-color",
+            "--level",
+            "high",
+            "--n",
+            "-5",
+        ],
+    )
     assert r.exit_code == 0
     assert r.stdout == "text: A B\ncolor: false\nlevel: high\nn: -5\n"
     r = run(["echo", "--", "--not-a-flag"])
-    assert r.stdout.startswith('text: "--not-a-flag"')  # TOON quotes leading hyphens
+    assert r.stdout.startswith(
+        'text: "--not-a-flag"',
+    )  # TOON quotes leading hyphens
     r = run(["echo", "x", "--upper=false"])
     assert "text: x" in r.stdout
 
 
 def test_value_errors(run: Invoke) -> None:
+    """
+    GIVEN a command with a required list argument and a number flag limited to
+        >= -10
+    WHEN the flag has no value, the value is out of range, or the argument is
+        missing
+    THEN each call exits 2 with an error naming the flag or argument
+    """
     r = run("echo x --n")
-    assert (r.exit_code, r.stdout.splitlines()[0]) == (2, "error: flag --n requires a value")
+    assert (r.exit_code, r.stdout.splitlines()[0]) == (
+        2,
+        "error: flag --n requires a value",
+    )
     r = run("echo x --n -20")
     assert r.exit_code == 2 and "greater than or equal to -10" in r.stdout
     r = run("echo")
-    assert r.stdout.splitlines()[0] == "error: missing required argument <words>"
+    assert (
+        r.stdout.splitlines()[0] == "error: missing required argument <words>"
+    )
 
 
-def test_internal_errors_are_structured_and_do_not_leak(run: Invoke, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_internal_errors_are_structured_and_do_not_leak(
+    run: Invoke,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    GIVEN a command that raises an unexpected exception
+    WHEN it is run
+    THEN it exits 1 with a generic "internal error" message that hides the
+        exception text
+    AND with AXI_DEBUG=1 the traceback is printed to stderr
+    """
     r = run("boom")
     assert r.exit_code == 1
     assert "secret" not in r.stdout + r.stderr
@@ -95,13 +143,26 @@ def test_internal_errors_are_structured_and_do_not_leak(run: Invoke, monkeypatch
 
 
 def test_async_commands_and_groups(run: Invoke) -> None:
+    """
+    GIVEN an app with an async command and a "repo" group containing "ls"
+    WHEN the async command, the group's command and the group itself are run
+    THEN the async result is printed and the empty list says "no items found"
+    AND the group lists its commands, and an unknown subcommand exits 2
+    """
     assert run("later 21").stdout == "x: 42\n"
     assert run("repo ls").stdout == "result: no items found\n"
     assert "ls  List repos." in run("repo").stdout
     assert run("repo nope").exit_code == 2
 
 
-def test_no_home_shows_help_and_flags_before_command_are_rejected(run: Invoke) -> None:
+def test_no_home_shows_help_and_flags_before_command_are_rejected(
+    run: Invoke,
+) -> None:
+    """
+    GIVEN an app without a home view
+    WHEN it runs with no arguments, or with a misspelled flag before any command
+    THEN it prints its help, or exits 2 suggesting --version
+    """
     r = run([])
     assert r.exit_code == 0 and r.stdout.startswith("t - test tool\n")
     r = run("--verison")
@@ -109,7 +170,12 @@ def test_no_home_shows_help_and_flags_before_command_are_rejected(run: Invoke) -
 
 
 def test_docstring_styles():
-    from fastaxi.docs import parse_docstring
+    """
+    GIVEN functions documented in NumPy and in Sphinx style
+    WHEN their docstrings are parsed
+    THEN both give the same summary and parameter help
+    """
+    from fastaxi.help import parse_docstring
 
     def numpy_style(a: int):
         """Do a thing.
@@ -133,6 +199,11 @@ def test_docstring_styles():
 
 
 def test_annotated_help_overrides_docstring():
+    """
+    GIVEN a parameter with help in both Arg(help=...) and the docstring
+    WHEN the command's help is shown
+    THEN the Arg help is used
+    """
     app = AXI("t")
 
     @app.command()
@@ -148,6 +219,11 @@ def test_annotated_help_overrides_docstring():
 
 
 def test_docstring_drift_is_caught():
+    """
+    GIVEN a docstring that documents a parameter the function no longer has
+    WHEN the app is first invoked
+    THEN a DefinitionError names the stale parameter
+    """
     app = AXI("t")
 
     @app.command()
@@ -164,6 +240,11 @@ def test_docstring_drift_is_caught():
 
 
 def test_undocumented_params_warn_or_fail_when_strict():
+    """
+    GIVEN a command whose parameter has no help text
+    WHEN the app is validated
+    THEN it warns by default, and raises DefinitionError with strict_docs=True
+    """
     for strict in (False, True):
         app = AXI("t", strict_docs=strict)
 
@@ -181,6 +262,12 @@ def test_undocumented_params_warn_or_fail_when_strict():
 
 
 def test_definition_errors():
+    """
+    GIVEN an app
+    WHEN a command defines a flag reserved by fastaxi (--fields) or reuses a
+        command name
+    THEN registration raises DefinitionError
+    """
     app = AXI("t")
 
     class M(BaseModel):
@@ -197,9 +284,17 @@ def test_definition_errors():
 
 
 def test_run_exits_with_the_command_status():
-    examples = str(Path(__file__).resolve().parents[1] / "examples")
+    """
+    GIVEN the todo-axi example run as a real process
+    WHEN a command fails (viewing a todo that does not exist)
+    THEN the process exits 1 and prints the error on stdout
+    """
+    examples = str(Path(__file__).resolve().parents[2] / "examples")
     r = subprocess.run(
-        [sys.executable, "-m", "todo_axi", "view", "99"], check=False, capture_output=True, text=True,
+        [sys.executable, "-m", "todo_axi", "view", "99"],
+        check=False,
+        capture_output=True,
+        text=True,
         env={"PYTHONPATH": f"{SRC}:{examples}", "PATH": ""},
     )
     assert r.returncode == 1

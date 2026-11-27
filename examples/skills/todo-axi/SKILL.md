@@ -28,11 +28,11 @@ todo-axi list - List todos.
 usage: todo-axi list [flags]
 
 flags:
-  --status <open|done>    Filter by status (default: open)
-  --assignee, -a <login>  Filter by assignee login
-  --limit <limit>         Maximum rows (default: 50)
-  --fields <a,b,...|all>  Fields to show (default: id,title,status,due)
-  --format <csv|toon>     Output format (default: csv)
+  --status <open|done>       Filter by status (default: open)
+  --assignee, -a <assignee>  Filter by assignee login
+  --limit <limit>            Maximum rows (default: 50)
+  --fields <a,b,...|all>     Fields to show (default: id,title,status,due)
+  --format <csv|toon>        Output format (default: csv)
 
 available fields: id,title,status,due,assignee,priority
 

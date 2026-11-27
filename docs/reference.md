@@ -1,0 +1,45 @@
+# API reference
+
+Everything below is importable from `fastaxi`, unless its heading says otherwise.
+
+## The app
+
+::: fastaxi.AXI
+
+::: fastaxi.Group
+
+::: fastaxi.Command
+
+::: fastaxi.Result
+
+::: fastaxi.axi.Invoke
+
+## Command output
+
+::: fastaxi.Response
+
+## Markers
+
+::: fastaxi.Default
+
+::: fastaxi.Truncate
+
+::: fastaxi.Arg
+
+::: fastaxi.Flag
+
+## Errors
+
+::: fastaxi.AxiError
+
+::: fastaxi.UsageError
+
+::: fastaxi.DefinitionError
+
+## Tools
+
+::: fastaxi.tools.tool_spec
+
+::: fastaxi.tools.ToolSpec
+
+::: fastaxi.tools.AxiToolError
