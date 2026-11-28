@@ -1,0 +1,90 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] — 2025-11-28
+
+### Added
+
+#### Core framework
+- `AXI` class — the primary builder for AXI-compliant CLIs from typed Python functions and Pydantic models.
+- `Command` / `Group` types — represent individual commands and command groupings within an application tree.
+- `Result` dataclass — captures command execution results (return value, exit code, stdout/stderr).
+- Automatic argument parsing from function signatures and Pydantic model fields.
+- Support for scalar types: `str`, `int`, `float`, `bool`, `Decimal`, `date`, `datetime`, `time`, `timedelta`, `UUID`, `Path`.
+- Enum support via Pydantic `EnumTypeHandler`.
+- Custom type annotation (`CustomAnnotation`) for integrating arbitrary Pydantic validators and field constraints.
+- Literal types with TOON rendering when only one variant exists.
+
+#### Markers & annotations
+- `Default` marker — marks a field for inclusion in compact/default output modes.
+- `Flag` marker — creates a CLI flag from a boolean-typed parameter.
+- `Arg` marker — adds metadata (e.g. hidden flags) to parameters.
+- `Truncate` marker — sets per-field truncation limits for verbose mode.
+- `Hidden` alias — shorthand for `Arg(hidden=True)`.
+- `Response` dataclass — wraps structured return values with optional extras like error info and next steps.
+- `data_annotation` helper — attaches response extras as a type hint.
+
+#### Error handling
+- `AxiError` base exception — expected failures rendered on stdout with exit code 1 by default. Includes `message`, `hint`, `help` (actionable suggestions), and arbitrary extra keys. Supports custom exit codes.
+- `DefinitionError` — raised during AXI construction when command definitions are invalid (missing docstrings, type mismatches, missing required args, etc.).
+- `UsageError` — raised at parse time for malformed CLI usage; includes self-healing help messages.
+- `did_you_mean` utility — fuzzy-matches misspelled flags or subcommands.
+
+#### Output & rendering
+- Multi-format output: **TOON** (default, agent-friendly table-of-named-values), **CSV**, **JSON**, **Markdown**.
+- Three output levels: **compact** (defaults-only columns), **fields** (user-selected columns via `--fields`), **verbose** (all fields).
+- Auto-escapes values containing whitespace or delimiters.
+- Built-in totals display (`count: N of M total`).
+- Next-step hints injected into output (e.g. `help[1]: fastaxi list --status open`).
+- Empty-state guidance returned when queries produce no results.
+- Consistent formatting across all output paths with deterministic key ordering.
+
+#### Help system
+- Docstring parser — extracts summary, description, and per-parameter help text from Google-style docstrings using the `griffe` library.
+- `--help` / `-h` — displays formatted command-level help with section headers (Description, Args, Examples, Hidden).
+- `--version` / `-v` / `-V` — prints `<name>: <version>` via package metadata.
+- Group-level help lists available subcommands.
+- Binary display shows the tool name and version for top-level invocation.
+
+#### Agent integration
+- `app.tools()` — exposes each AXI command as a plain Python function that agent frameworks can consume directly. Compatible with **PydanticAI**, **LangChain**, and the **OpenAI Agents SDK**.
+- `tool_spec(fn)` — produces raw JSON schemas (name, description, parameters) for tool integration.
+- Session hooks for coding agents: automatically runs the AXI's home view when sessions start in **Claude Code**, **Codex**, and **OpenCode**.
+- Agent Skills generation — auto-generates `SKILL.md` files from AXI help text. Supports custom skill text with frontmatter. Replaces `{bin}`, `{usage}`, and `{commands}` placeholders. Managed copies tracked so they're never overwritten unintentionally.
+
+#### Application lifecycle
+- `AXI.run(args=None, stdin=None)` — main CLI entry point that dispatches commands, handles errors gracefully, and returns appropriate exit codes.
+- `AXI.run_async(...)` — async-compatible variant of run.
+- Graceful shutdown on `KeyboardInterrupt` (exit code 130).
+- Warnings shown for missing group docstrings at build time.
+
+#### Rendering engine
+- Smart multi-line value rendering that preserves newlines while keeping column alignment.
+- Truncation with overflow indicator for verbose-mode field limits.
+- Properly handles `None`, empty strings, and edge-case whitespace-only values.
+
+#### Installation & setup
+- `app.setup(scope="user" | "project")` — one-command installation of session hooks and Agent Skills into agent configuration directories. Idempotent with managed-file markers.
+- `app.remove_setup()` — cleanly uninstalls everything fastaxi installed (hooks + skills).
+- `app.list_setup_status()` / `app.check_setup_status()` — query current hook/skill status.
+
+### Examples & documentation
+- **Todo AXI example** — a complete, runnable todo-tracking CLI demonstrating every major feature: paginated lists, filtering, detail views, creation, marking complete, deletion, and search. Lives in `examples/todo_axi/`.
+- **Agent Skills** — pre-built `SKILL.md` files for the Todo AXI, configured for Claude Code and Codex.
+- **MkDocs documentation** — hosted at `nerd-smith.github.io/fastaxi`. Sections include: Quickstart, Building AXIs, Connecting to Coding Agents, Agent Framework Tools, API Reference, and Development guide.
+- **GitHub Actions workflows**: Docs CI/deploy to GitHub Pages on push to `main`; Publish to PyPI on production release.
+
+### Tooling & development
+- **Hatchling** as the build backend.
+- **uv** for dependency management and reproducible builds (with `uv.lock`).
+- **Ruff** for linting (`D1` docstring enforcement, `TID252` absolute imports). Ban on relative parent imports.
+- **basedpyright** with strict type-checking enabled.
+- **pytest** with coverage measurement (`--cov`, branch tracking).
+- **pre-commit** hooks configured.
+- Python 3.10+ required.
+
+[0.1.0]: https://github.com/nerd-smith/fastaxi/releases/tag/v0.1.0
