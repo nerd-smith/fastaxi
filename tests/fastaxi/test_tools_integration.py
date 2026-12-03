@@ -6,9 +6,8 @@ through their framework-specific wrappers (schema generation, argument
 validation, docstring parsing).  Each sub-section tests one framework mentioned
 in the docs alongside the existing unit-level tests in :mod:`test_tools`.
 
-Framework-specific dependencies are provided by the ``integrations`` dependency
-group.  If any framework is missing the relevant test is skipped automatically
-via ``pytest.importorskip``.
+Framework-specific integration dependencies live in the ``dev`` dependency group;
+these imports fail immediately if they are not installed.
 """
 
 from __future__ import annotations
@@ -17,6 +16,12 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+
+# Framework imports (fail fast if integrations dev-dependencies missing)
+from agents import function_tool as oai_function_tool
+from langchain_core import tools as lc_tools
+from pydantic import ValidationError as PydanticError
+from pydantic_ai import Agent as PDAIAgent
 
 # --------------------------------------------------------------------------- #
 # Fixtures                                                                    #
@@ -50,8 +55,7 @@ class TestLangChain:
 
     @pytest.fixture()
     def langchain_tools(self, tools: list[Callable[..., str]]) -> list[Any]:
-        lc = pytest.importorskip("langchain_core.tools")
-        return [lc.StructuredTool.from_function(t, parse_docstring=True) for t in tools]
+        return [lc_tools.StructuredTool.from_function(t, parse_docstring=True) for t in tools]
 
     def test_langchain_structured_tool_from_function(self, langchain_tools: list[Any]) -> None:
         """GIVEN a list of AXI tools WHEN wrapped in StructuredTool THEN the name,
@@ -82,12 +86,9 @@ class TestLangChain:
     def test_langchain_error_handling(self, langchain_tools: list[Any]) -> None:
         """GIVEN an error-prone AXI command tool WHEN called with bad input THEN
         LangChain/Pydantic raises a validation error (not the AXI error text)."""
-        _ = pytest.importorskip("langchain_core.exceptions")
-        pd_err = pytest.importorskip("pydantic").ValidationError
-
         by_name = {t.name: t for t in langchain_tools}
 
-        with pytest.raises(pd_err):
+        with pytest.raises(PydanticError):
             by_name["todo_axi_view"].invoke({"title": "should-be-id"})  # type: ignore[arg-type]
 
 
@@ -109,9 +110,7 @@ class TestPydanticAI:
         Returns (agent, tool_map) where tool_map[name] is the original AXI
         callable so we can compare outputs.
         """
-        pdai = pytest.importorskip("pydantic_ai")
-
-        agent = pdai.Agent("test")
+        agent = PDAIAgent("test")
         tool_map: dict[str, Callable[..., Any]] = {}
 
         for fn in tools:
@@ -173,8 +172,7 @@ class TestOpenAIAgents:
         tools: list[Callable[..., str]],
     ) -> list[Any]:
         """Wrap every AXI tool in OpenAI Agents SDK's function_tool()."""
-        agents = pytest.importorskip("agents")
-        return [agents.function_tool(fn) for fn in tools]
+        return [oai_function_tool(fn) for fn in tools]
 
     def test_oai_function_tool_metadata(self, oai_tools: list[Any]) -> None:
         """GIVEN an AXI tool WHEN wrapped in function_tool() THEN name,

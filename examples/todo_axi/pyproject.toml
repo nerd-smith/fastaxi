@@ -1,0 +1,50 @@
+[project]
+name = "todo-axi"
+version = "0.1.0"
+description = "Track todos for the current project"
+requires-python = ">=3.10"
+dependencies = [
+    "fastaxi>=0.1.0",
+    # Transitive deps of published fastaxi < 0.2.0 (deps only declared in 0.2.0+):
+    "pydantic>=2.8",
+    "toon-format>=1.0",
+    "griffe>=1.0",
+    "typing-extensions>=4.9.0",
+]
+
+[project.scripts]
+todo-axi = "todo_axi.__main__:main"
+
+[dependency-groups]
+dev = ["pytest", "pytest-cov"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/todo_axi"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+required_plugins = ["pytest-cov"]
+addopts = ["--cov", "--cov-report=term-missing"]
+
+[tool.coverage.run]
+source = ["todo_axi"]
+
+[tool.basedpyright]
+include = ["src/todo_axi", "tests"]
+pythonVersion = "3.10"
+typeCheckingMode = "strict"
+
+[tool.ruff]
+line-length = 80
+target-version = "py310"
+
+[tool.ruff.lint]
+extend-select = ["D1"]
+ignore = ["D100", "D104", "D105", "D107"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D1"]

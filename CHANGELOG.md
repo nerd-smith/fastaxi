@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] — 2026-12-02
+
+### Changed
+
+#### Core framework
+- **Runtime dependency declarations** — added explicit `[project.dependencies]` section listing all transitive packages required at import time: `pydantic`, `toon-format`, `griffe`, and `typing-extensions`. Previously only dev-dependencies were declared, which meant installs via `pip install fastaxi` could fail when those packages weren't present.
+
+### Examples & documentation
+
+- **Todo AXI example is now fully self-contained** — `examples/todo_axi/` now ships its own `pyproject.toml`, `uv.lock`, `SKILL.md`, and `README.md`. It no longer depends on the parent workspace's editable graph. Run it from anywhere:
+  ```bash
+  cd examples/todo_axi
+  uv sync   # installs fastaxi + all dependencies
+  uv run python -m todo_axi list
+  ```
+- **Source moved to `src/` layout** — the package code lives under `examples/todo_axi/src/todo_axi/`, following standard Python packaging conventions. This also fixes wheel building issues that occurred with the flat layout.
+- **Tests migrated into the example** — end-to-end tests live at `examples/todo_axi/tests/test_todo_axi.py` alongside the source, so they can be run independently without the parent workspace.
+- **README updated** — comprehensive quick-start guide showing every command with real output, plus side-by-side comparison of CSV vs TOON output formats.
+- **SKILL.md relocated** — moved from `examples/skills/todo-axi/SKILL.md` into `examples/todo_axi/SKILL.md` where it lives next to the rendered skill source.
+- Removed shared `examples/pyproject.toml` and `examples/uv.lock` since the single example now stands alone.
+
+
 ## [0.1.0] — 2025-11-28
 
 ### Added

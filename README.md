@@ -75,12 +75,3 @@ A complete version lives in [examples/todo_axi](examples/todo_axi).
 - [Agent-framework tools](https://nerd-smith.github.io/fastaxi/tools/): the same commands as
   PydanticAI, LangChain or OpenAI Agents SDK tools.
 - [API reference](https://nerd-smith.github.io/fastaxi/reference/)
-
-## Development
-
-See [Development](https://nerd-smith.github.io/fastaxi/development/) for setup, tests and
-conventions. To preview the docs locally:
-
-```
-uv run --group docs mkdocs serve
-```

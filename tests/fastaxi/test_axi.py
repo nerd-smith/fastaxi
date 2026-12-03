@@ -295,7 +295,7 @@ def test_run_exits_with_the_command_status():
         check=False,
         capture_output=True,
         text=True,
-        env={"PYTHONPATH": f"{SRC}:{examples}", "PATH": ""},
+        env={"PYTHONPATH": f"{SRC}:{examples}/todo_axi/src", "PATH": ""},
     )
     assert r.returncode == 1
     assert r.stdout.startswith("error: todo 99 not found")
