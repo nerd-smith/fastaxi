@@ -12,8 +12,6 @@ Everything below is importable from `fastaxi`, unless its heading says otherwise
 
 ::: fastaxi.Result
 
-::: fastaxi.axi.Invoke
-
 ### Application methods
 
 ::: fastaxi.AXI.provide

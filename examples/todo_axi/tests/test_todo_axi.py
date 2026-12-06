@@ -1,17 +1,17 @@
 """End-to-end: the todo-axi example, as an agent would use it, and its committed skill."""
 
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
 import pytest
-
-from fastaxi.axi import Invoke
+from fastaxi import Result
 
 EXAMPLE_ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
-def run() -> Invoke:
+def run() -> Callable[..., Result]:
     from todo_axi.cli import app, get_today
 
     # Dependency injection in action: the home view's clock is overridden
@@ -21,7 +21,7 @@ def run() -> Invoke:
     app.dependency_overrides.pop(get_today, None)
 
 
-def test_home_is_content_first(run: Invoke) -> None:
+def test_home_is_content_first(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example with three open todos, one overdue
     WHEN it runs with no arguments
@@ -38,10 +38,14 @@ def test_home_is_content_first(run: Invoke) -> None:
     assert "41,Fix login redirect,open,2026-11-24\n" in r.stdout
     assert '"Write docs, examples",open,2026-12-01\n' in r.stdout
     assert "45,Upgrade pydantic,open,null\n" in r.stdout
-    assert "help[2]: todo-axi view <id>,todo-axi add --title <title>\n" in r.stdout
+    assert (
+        "help[2]: todo-axi view <id>,todo-axi add --title <title>\n" in r.stdout
+    )
 
 
-def test_list_is_csv_with_metadata_on_stderr(run: Invoke) -> None:
+def test_list_is_csv_with_metadata_on_stderr(
+    run: Callable[..., Result],
+) -> None:
     """
     GIVEN the todo-axi example
     WHEN todos are listed for one assignee with chosen fields
@@ -56,7 +60,7 @@ def test_list_is_csv_with_metadata_on_stderr(run: Invoke) -> None:
     assert r.stderr == "count: 2 of 2 total\nhelp[1]: todo-axi view <id>\n"
 
 
-def test_list_format_override_and_limit(run: Invoke) -> None:
+def test_list_format_override_and_limit(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example
     WHEN todos are listed with --format toon --limit 1
@@ -69,7 +73,7 @@ def test_list_format_override_and_limit(run: Invoke) -> None:
     assert r.stderr == ""
 
 
-def test_list_alias_and_all_fields(run: Invoke) -> None:
+def test_list_alias_and_all_fields(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example
     WHEN todos are listed with the -a alias, a status and --fields all
@@ -82,7 +86,7 @@ def test_list_alias_and_all_fields(run: Invoke) -> None:
     )
 
 
-def test_empty_state(run: Invoke) -> None:
+def test_empty_state(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example
     WHEN todos are listed for an assignee who has none
@@ -95,7 +99,7 @@ def test_empty_state(run: Invoke) -> None:
     )
 
 
-def test_detail_truncates_with_hint(run: Invoke) -> None:
+def test_detail_truncates_with_hint(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example with a todo that has a long body and comments
     WHEN the todo is viewed, with and without --full
@@ -114,7 +118,7 @@ def test_detail_truncates_with_hint(run: Invoke) -> None:
     assert "chars)" not in full.stdout and "help" not in full.stdout
 
 
-def test_close_is_idempotent(run: Invoke) -> None:
+def test_close_is_idempotent(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example with an open todo
     WHEN the todo is closed twice
@@ -131,7 +135,7 @@ def test_close_is_idempotent(run: Invoke) -> None:
     )
 
 
-def test_not_found_error(run: Invoke) -> None:
+def test_not_found_error(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example
     WHEN a todo that does not exist is viewed
@@ -144,7 +148,7 @@ def test_not_found_error(run: Invoke) -> None:
     )
 
 
-def test_add_with_model_flags(run: Invoke) -> None:
+def test_add_with_model_flags(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example, whose add command takes a pydantic model
     WHEN add is called with the model's fields as flags, with a value out of
@@ -166,7 +170,7 @@ def test_add_with_model_flags(run: Invoke) -> None:
     assert "error: missing required flag --title" in missing.stdout
 
 
-def test_unknown_flag(run: Invoke) -> None:
+def test_unknown_flag(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example
     WHEN todos are listed with a misspelled flag
@@ -181,7 +185,7 @@ def test_unknown_flag(run: Invoke) -> None:
     )
 
 
-def test_invalid_enum_and_unknown_field(run: Invoke) -> None:
+def test_invalid_enum_and_unknown_field(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example
     WHEN todos are listed with an invalid status or a misspelled field
@@ -194,10 +198,13 @@ def test_invalid_enum_and_unknown_field(run: Invoke) -> None:
     )
     f = run("list --fields id,titel")
     assert f.exit_code == 2
-    assert 'error: unknown field titel\nhint: did you mean title?\nfields[6]: id,title,status,due,assignee,priority\n' in f.stdout
+    assert (
+        "error: unknown field titel\nhint: did you mean title?\nfields[6]: id,title,status,due,assignee,priority\n"
+        in f.stdout
+    )
 
 
-def test_unknown_command(run: Invoke) -> None:
+def test_unknown_command(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example
     WHEN a misspelled command is run
@@ -210,7 +217,7 @@ def test_unknown_command(run: Invoke) -> None:
     )
 
 
-def test_version_and_help(run: Invoke) -> None:
+def test_version_and_help(run: Callable[..., Result]) -> None:
     """
     GIVEN the todo-axi example
     WHEN --version, -v, list --help and --help are run
@@ -255,5 +262,5 @@ def test_skill_render() -> None:
     from todo_axi.cli import app
 
     text = app.render_skill()
-    assert text.startswith("---\nname: todo-axi\ndescription: \"Track todos")
+    assert text.startswith('---\nname: todo-axi\ndescription: "Track todos')
     assert "### todo-axi list\n" in text and "### todo-axi setup" not in text

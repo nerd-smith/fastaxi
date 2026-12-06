@@ -2,14 +2,14 @@
 
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Literal
 
 import pytest
 from pydantic import BaseModel, Field
 
-from fastaxi import AXI, Arg, DefinitionError, Flag
-from fastaxi.axi import Invoke
+from fastaxi import AXI, Arg, DefinitionError, Flag, Result
 
 SRC = str(Path(__file__).resolve().parents[2] / "src")
 
@@ -67,11 +67,13 @@ def make_app() -> AXI:
 
 
 @pytest.fixture
-def run() -> Invoke:
+def run() -> Callable[..., Result]:
     return make_app().invoke
 
 
-def test_positional_list_bools_and_separator(run: Invoke) -> None:
+def test_positional_list_bools_and_separator(
+    run: Callable[..., Result],
+) -> None:
     """
     GIVEN a command with a list argument, bool flags and a number flag
     WHEN it is called with words, --upper, --no-color and a negative number
@@ -102,7 +104,7 @@ def test_positional_list_bools_and_separator(run: Invoke) -> None:
     assert "text: x" in r.stdout
 
 
-def test_value_errors(run: Invoke) -> None:
+def test_value_errors(run: Callable[..., Result]) -> None:
     """
     GIVEN a command with a required list argument and a number flag limited to
         >= -10
@@ -124,7 +126,7 @@ def test_value_errors(run: Invoke) -> None:
 
 
 def test_internal_errors_are_structured_and_do_not_leak(
-    run: Invoke,
+    run: Callable[..., Result],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
@@ -142,7 +144,7 @@ def test_internal_errors_are_structured_and_do_not_leak(
     assert "secret internal detail" in run("boom").stderr
 
 
-def test_async_commands_and_groups(run: Invoke) -> None:
+def test_async_commands_and_groups(run: Callable[..., Result]) -> None:
     """
     GIVEN an app with an async command and a "repo" group containing "ls"
     WHEN the async command, the group's command and the group itself are run
@@ -156,7 +158,7 @@ def test_async_commands_and_groups(run: Invoke) -> None:
 
 
 def test_no_home_shows_help_and_flags_before_command_are_rejected(
-    run: Invoke,
+    run: Callable[..., Result],
 ) -> None:
     """
     GIVEN an app without a home view

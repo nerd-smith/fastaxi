@@ -178,7 +178,6 @@ def build_plan(
     app_format: str | None = None,
     default_fields: list[str] | None = None,
     max_default_fields: int = MAX_DEFAULT_FIELDS,
-    items_key: str | None = None,
     is_home: bool = False,
 ) -> OutputPlan:
     """Plan a command's output from its return annotation.
@@ -195,9 +194,9 @@ def build_plan(
         plan.truncate = truncations(item)
 
     if plan.is_list:
-        plan.items_key = items_key or (
-            plural(item.__name__) if fields is not None else "items"
-        )
+        # Lists of records get a plural key ("Todo" -> "todos"); anything
+        # else falls back to "items".
+        plan.items_key = plural(item.__name__) if fields is not None else "items"
         if fields is not None:
             plan.csv_ok = all(
                 is_scalar(record_field.annotation) for record_field in fields

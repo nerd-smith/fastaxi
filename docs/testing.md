@@ -25,17 +25,19 @@ The first `invoke()` also checks your docstrings against the signatures. A docst
 documents a parameter which no longer exists fails the test, and `AXI(strict_docs=True)` also
 fails on parameters without help text.
 
-To share the app between tests, return `app.invoke` from a fixture and annotate it with
-`Invoke`:
+To share the app between tests, return `app.invoke` from a fixture and
+annotate it with `Callable[..., Result]`:
 
 ```python
+from collections.abc import Callable
+
 import pytest
 
-from fastaxi.axi import Invoke
+from fastaxi import Result
 
 
 @pytest.fixture
-def run() -> Invoke:
+def run() -> Callable[..., Result]:
     from todo_axi.cli import app
 
     return app.invoke
@@ -47,7 +49,7 @@ def run() -> Invoke:
 Replace production dependencies with fakes for isolation:
 
 ```python
-def test_list_is_csv(run: Invoke) -> None:
+def test_list_is_csv(run: Callable[..., Result]) -> None:
     # Swap the real store for a fake one
     fake_store = FakeStore()
     from todo_axi.cli import app

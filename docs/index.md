@@ -33,8 +33,6 @@ See the [Quickstart](quickstart.md) for the full program, including the `Todo` m
 uv add fastaxi
 ```
 
-fastaxi needs Python 3.10 or later.
-
 ## Where to next
 
 - **[Quickstart](quickstart.md)**: a complete small tool, and how to run it.
