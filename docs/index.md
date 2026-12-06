@@ -43,5 +43,6 @@ fastaxi needs Python 3.10 or later.
   Claude Code, Codex and OpenCode.
 - **[Agent-framework tools](tools.md)**: the same commands as PydanticAI, LangChain or OpenAI
   Agents SDK tools.
+- **[Dependency Injection](dependencies.md)**: inject factories, generators, and overrides.
 - **[Testing](testing.md)**: run your tool in-process from pytest.
 - **[API reference](reference.md)**: every public class and function.

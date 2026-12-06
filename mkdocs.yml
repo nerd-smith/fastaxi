@@ -10,6 +10,7 @@ nav:
   - Quickstart: quickstart.md
   - Guide:
       - Building AXIs: building-axis.md
+      - Dependency Injection: dependencies.md
       - Connecting to coding agents: coding-agents.md
       - Agent-framework tools: tools.md
       - Testing: testing.md

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 import io
 import os
@@ -22,10 +23,11 @@ from typing import (
     overload,
 )
 
+from .depend import Scope
 from .errors import AxiError, DefinitionError, UsageError, did_you_mean
 from .help import command_help, display_bin, group_help, parse_docstring
 from .output import FORMATS, MAX_DEFAULT_FIELDS, OutputPlan, build_plan
-from .params import ParamSpec, build_params
+from .params import DepSpec, ParamSpec, build_params
 from .parsing import ControlSet, parse_argv
 from .rendering import Rendered, encode, render
 from .response import Extras, data_annotation, split_result
@@ -81,7 +83,9 @@ class Command:
         self.next_steps = list(next_steps or [])
         self.empty = empty
         where = self.where
-        self.params: list[ParamSpec] = build_params(fn, where)
+        self.params: list[ParamSpec]
+        self.dependencies: list[DepSpec]
+        self.params, self.dependencies = build_params(fn, where)
         try:
             return_type = get_type_hints(fn, include_extras=True).get(
                 "return",
@@ -181,18 +185,39 @@ class Command:
         return extras
 
     def invoke(self, values: dict[str, Any]) -> tuple[Any, Extras]:
-        """Call the command. Returns its data and the extras to show with it."""
+        """Call the command and return (data, extras)."""
+        if self.dependencies:
+            return asyncio.run(self._arun(values))
         result = self.fn(**values)
         if inspect.iscoroutine(result):
             result = asyncio.run(result)
         return self._split(result)
 
     async def ainvoke(self, values: dict[str, Any]) -> tuple[Any, Extras]:
-        """``invoke`` for callers already inside an event loop."""
+        """Invoke for callers already inside an event loop."""
+        if self.dependencies:
+            return await self._arun(values)
         result = self.fn(**values)
         if inspect.iscoroutine(result):
             result = await result
         return self._split(result)
+
+    async def _arun(
+        self, values: dict[str, Any],
+    ) -> tuple[Any, Extras]:
+        """Resolve dependencies, call *fn*, and tear down on completion."""
+        stack: contextlib.AsyncExitStack = contextlib.AsyncExitStack()
+        scope = Scope(self.parent.root, stack)
+        try:
+            dep_values = await scope.aresolve(self.dependencies)
+            all_values = {**values, **dep_values}
+            result = self.fn(**all_values)
+            if inspect.iscoroutine(result):
+                data = await result
+                return self._split(data)
+            return self._split(result)
+        finally:
+            await stack.aclose()
 
     def _split(self, result: object) -> tuple[Any, Extras]:
         """Separate the data from an optional ``Response`` and merge the extras."""
@@ -373,6 +398,27 @@ class AXI(Group):
         self._builtins: dict[str, Command | Group] | None = None
         self._prog: str = ""
         self._validated = False
+        self._providers: dict[type, Callable[..., Any]] = {}
+        self.dependency_overrides: dict[Any, Callable[..., Any]] = {}
+
+    def provide(
+        self, key: type, factory: Callable[..., Any] | None = None,
+    ) -> Callable[..., Any]:
+        """Register a provider keyed by *key* (the resolved annotation).
+
+        Returns a decorator when called as @app.provide(Store) so that
+        Depends() can resolve by type without an explicit callable.
+        """
+        if factory is not None:
+            self._providers[key] = factory
+            return factory
+
+        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            self._providers[key] = fn
+            return fn
+
+        return decorator
+
 
     # -- registration -----------------------------------------------------
 
@@ -489,11 +535,13 @@ class AXI(Group):
         for cmd in self.commands():
             where = cmd.where
             docstring = parse_docstring(cmd.fn)
-            names = {spec.name for spec in cmd.params if spec.owner is None} | {
-                spec.owner for spec in cmd.params if spec.owner
-            }
+            all_names = (
+                {spec.name for spec in cmd.params if spec.owner is None}
+                | {spec.owner for spec in cmd.params if spec.owner}
+                | {dep.name for dep in cmd.dependencies}
+            )
             for documented in docstring.params:
-                if documented not in names:
+                if documented not in all_names:
                     errors.append(
                         f"{where}: docstring documents {documented!r}, which is not a parameter",
                     )
@@ -506,6 +554,25 @@ class AXI(Group):
                     warns.append(
                         f"{where}: parameter {spec.name!r} has no help text",
                     )
+        # Validate that injected parameters have resolvable providers.
+        for cmd in self.commands():
+            if cmd.dependencies:
+                for dep in cmd.dependencies:
+                    dep_fn = dep.injection.dependency
+                    if dep_fn and dep_fn in self.dependency_overrides:
+                        continue  # override will be applied at runtime
+                    if dep_fn:
+                        continue  # explicit callable provided
+                    if dep.annotation in self._providers:
+                        continue  # type-based provider exists
+                    if dep.annotation in self.dependency_overrides:
+                        continue  # type-based override exists
+                    errors.append(
+                        f"{cmd.where}: {dep.name!r}: no provider for "
+                        f"{dep.annotation.__name__}; use Depends(getter) or "
+                        f"app.provide({dep.annotation.__name__})",
+                    )
+
         if self.skill is not None:
             from .setup.skill import render_skill
 

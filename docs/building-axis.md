@@ -381,3 +381,29 @@ async def repo_ls() -> list[Repo]:  # async commands work too
 ```
 $ my-axi repo ls
 ```
+
+
+## Dependency Injection
+
+For parameters that don't come from the command line - databases, caches, config objects - use ``Depends``:
+
+```python
+from typing import Annotated
+from fastaxi import AXI, Depends
+
+
+@app.provide(Db)
+def get_db() -> Db:
+    return Db.connect()
+
+
+@app.command(name="list")
+def list_items(
+    limit: int = 50,
+    db: Annotated[Db, Depends()] = None,
+) -> list[Item]:
+    """List items. Injected db is resolved from providers."""
+    return db.fetch(limit=limit)
+```
+
+The injected parameter does not appear in usage or help. See [Dependency Injection](dependencies.md) for full details.

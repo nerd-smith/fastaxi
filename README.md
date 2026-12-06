@@ -17,8 +17,6 @@ LangChain, the OpenAI Agents SDK, ...) as tools.
 uv add fastaxi
 ```
 
-fastaxi needs Python 3.10 or later.
-
 ## Example
 
 ```python

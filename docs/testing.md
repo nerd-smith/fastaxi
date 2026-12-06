@@ -40,3 +40,22 @@ def run() -> Invoke:
 
     return app.invoke
 ```
+
+
+## Dependency overrides in tests
+
+Replace production dependencies with fakes for isolation:
+
+```python
+def test_list_is_csv(run: Invoke) -> None:
+    # Swap the real store for a fake one
+    fake_store = FakeStore()
+    from todo_axi.cli import app
+    app.dependency_overrides[real_store_factory] = lambda: fake_store
+
+    r = run("list --status open")
+    assert r.exit_code == 0
+    ...
+```
+
+This works by callable identity or by type key. See [Dependency Injection](dependencies.md).

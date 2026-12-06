@@ -14,6 +14,12 @@ Everything below is importable from `fastaxi`, unless its heading says otherwise
 
 ::: fastaxi.axi.Invoke
 
+### Application methods
+
+::: fastaxi.AXI.provide
+
+::: fastaxi.AXI.dependency_overrides
+
 ## Command output
 
 ::: fastaxi.Response
@@ -27,6 +33,13 @@ Everything below is importable from `fastaxi`, unless its heading says otherwise
 ::: fastaxi.Arg
 
 ::: fastaxi.Flag
+
+
+## Dependency injection
+
+::: fastaxi.Depends
+
+::: fastaxi.Injection
 
 ## Errors
 

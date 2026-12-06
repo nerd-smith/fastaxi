@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Dependency injection** — ``Depends()``, ``app.provide()``, and ``dependency_overrides``. Parameters marked with ``Annotated[T, Depends(factory)]`` or defaulting to ``Depends(factory)`` are resolved from callable factories instead of CLI arguments. Supports recursive sub-dependencies, per-invocation caching (``use_cache=True``), fresh instances (``use_cache=False``), yield-based teardown via generator dependencies, and override by callable identity or type for testing. Providers can also be registered globally via ``app.provide(Type)(factory)`` and resolved with bare ``Depends()`` that matches by type. See [Dependency Injection](dependencies.md).
+
+
 ## [0.2.0] — 2026-12-02
 
 ### Changed
