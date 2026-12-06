@@ -65,10 +65,6 @@ def reset() -> None:
         _todos[t.id] = t
 
 
-def today() -> date:
-    return date.today()
-
-
 def query(
     *,
     status: Status | None = None,

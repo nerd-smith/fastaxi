@@ -1,6 +1,6 @@
 [project]
 name = "fastaxi"
-version = "0.2.0"
+version = "0.3.0"
 authors = [
     { name = "Nerd Smith", email = "32527006+nerd-smith@users.noreply.github.com" },
 ]
@@ -45,6 +45,9 @@ license-files = ["LICEN[CS]E*"]
 
 [project.urls]
 Homepage = "https://github.com/nerd-smith/fastaxi"
+
+[tool.uv.workspace]
+members = ["examples/todo_axi"]
 
 [build-system]
 requires = ["hatchling"]

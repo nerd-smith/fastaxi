@@ -11,12 +11,14 @@ EXAMPLE_ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
-def run(monkeypatch: pytest.MonkeyPatch) -> Invoke:
-    from todo_axi import store
-    from todo_axi.cli import app
+def run() -> Invoke:
+    from todo_axi.cli import app, get_today
 
-    monkeypatch.setattr(store, "today", lambda: date(2026, 11, 25))
-    return app.invoke
+    # Dependency injection in action: the home view's clock is overridden
+    # for a deterministic "today", instead of monkeypatching the store.
+    app.dependency_overrides[get_today] = lambda: date(2026, 11, 25)
+    yield app.invoke
+    app.dependency_overrides.pop(get_today, None)
 
 
 def test_home_is_content_first(run: Invoke) -> None:

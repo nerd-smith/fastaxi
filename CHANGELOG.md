@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Dependency injection** — ``Depends()``, ``app.provide()``, and ``dependency_overrides``. Parameters marked with ``Annotated[T, Depends(factory)]`` or defaulting to ``Depends(factory)`` are resolved from callable factories instead of CLI arguments. Supports recursive sub-dependencies, per-invocation caching (``use_cache=True``), fresh instances (``use_cache=False``), yield-based teardown via generator dependencies, and override by callable identity or type for testing. Providers can also be registered globally via ``app.provide(Type)(factory)`` and resolved with bare ``Depends()`` that matches by type. See [Dependency Injection](dependencies.md).
 
+### Examples & documentation
+
+- **Todo AXI example demonstrates DI** — the home view's clock is now injected via ``Annotated[date, Depends(get_today)]`` instead of calling ``store.today()``, and the example's tests pin the date with ``app.dependency_overrides[get_today]`` instead of monkeypatching.
+- **uv workspace** — ``examples/todo_axi`` is now a workspace member of the root project (``[tool.uv.workspace]``), resolved from the local checkout via ``tool.uv.sources``. Its standalone ``uv.lock`` is gone; run ``uv`` commands from the example directory as before and they use the root lockfile. The fastaxi version is bumped to ``0.3.0`` to match the DI release this example targets.
+
 
 ## [0.2.0] — 2026-12-02
 

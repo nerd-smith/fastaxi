@@ -4,16 +4,16 @@ version = "0.1.0"
 description = "Track todos for the current project"
 requires-python = ">=3.10"
 dependencies = [
-    "fastaxi>=0.1.0",
-    # Transitive deps of published fastaxi < 0.2.0 (deps only declared in 0.2.0+):
-    "pydantic>=2.8",
-    "toon-format>=1.0",
-    "griffe>=1.0",
-    "typing-extensions>=4.9.0",
+    # DI (Depends/app.provide) requires fastaxi 0.3.0+, which also declares
+    # its own transitive deps (pydantic, toon-format, griffe, typing-extensions).
+    "fastaxi>=0.3.0",
 ]
 
 [project.scripts]
 todo-axi = "todo_axi.__main__:main"
+
+[tool.uv.sources]
+fastaxi = { workspace = true }
 
 [dependency-groups]
 dev = ["pytest", "pytest-cov"]
