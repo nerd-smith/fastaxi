@@ -1,6 +1,6 @@
 """End-to-end: the todo-axi example, as an agent would use it, and its committed skill."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
 
@@ -11,7 +11,7 @@ EXAMPLE_ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
-def run() -> Callable[..., Result]:
+def run() -> Iterator[Callable[..., Result]]:
     from todo_axi.cli import app, get_today
 
     # Dependency injection in action: the home view's clock is overridden

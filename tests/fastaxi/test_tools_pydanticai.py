@@ -32,7 +32,8 @@ class TestPydanticAI:
         return agent, tool_map
 
     def test_pydanticai_tool_registration(
-        self, agent_with_axi_tools: tuple[Any, dict[str, Any]]
+        self,
+        agent_with_axi_tools: tuple[Any, dict[str, Any]],
     ) -> None:
         """GIVEN a PydanticAI Agent WHEN AXI tools are attached via @agent.tool_plain
         THEN they appear in the agent's dynamic toolset with correct metadata."""
@@ -52,7 +53,8 @@ class TestPydanticAI:
         assert schema["properties"]["id"]["type"] == "integer"
 
     def test_pydanticai_tool_schemas_match(
-        self, agent_with_axi_tools: tuple[Any, dict[str, Any]]
+        self,
+        agent_with_axi_tools: tuple[Any, dict[str, Any]],
     ) -> None:
         """GIVEN an AXI tool registered via @tool_plain THEN its JSON schema has
         additionalProperties=False (strict mode) and correct parameter types."""

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://nerd-smith.github.io/fastaxi/
+    about: Guides and API reference for fastaxi.
+  - name: Security policy
+    url: https://github.com/nerd-smith/fastaxi/blob/main/SECURITY.md
+    about: Please report security vulnerabilities privately, not as issues.

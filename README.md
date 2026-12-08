@@ -1,5 +1,11 @@
 # fastaxi
 
+[![CI](https://github.com/nerd-smith/fastaxi/actions/workflows/ci.yml/badge.svg)](https://github.com/nerd-smith/fastaxi/actions/workflows/ci.yml)
+[![Docs](https://github.com/nerd-smith/fastaxi/actions/workflows/docs.yml/badge.svg)](https://github.com/nerd-smith/fastaxi/actions/workflows/docs.yml)
+[![PyPI](https://img.shields.io/pypi/v/fastaxi)](https://pypi.org/project/fastaxi/)
+[![Python](https://img.shields.io/pypi/pyversions/fastaxi)](https://pypi.org/project/fastaxi/)
+[![License: MIT](https://img.shields.io/pypi/l/fastaxi)](LICENSE)
+
 Build [AXI](https://axi.md) (Agent eXperience Interface) command-line tools from typed Python
 functions.
 

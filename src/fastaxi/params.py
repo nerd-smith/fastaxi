@@ -132,7 +132,7 @@ def clean_annotation(annotation: Any) -> tuple[Any, list[Any]]:
         marker for marker in metadata if isinstance(marker, Injection)
     )
     return (Annotated[(base, *constraints)] if constraints else base), list(  # type: ignore[return-value]
-        param_infos + injections
+        param_infos + injections,
     )
 
 
@@ -145,7 +145,8 @@ def find_param_info(metadata: list[Any]) -> ParamInfo | None:
 
 
 def find_injection(
-    annotation: Any, default: Any,
+    annotation: Any,
+    default: Any,
 ) -> Injection | None:
     """Return an ``Injection`` marker from Annotated or a FastAPI-style default."""
     _, metadata = split_annotated(annotation)
@@ -157,7 +158,10 @@ def find_injection(
     return None
 
 
-def build_params(fn: Callable[..., Any], where: str) -> tuple[list[ParamSpec], list[DepSpec]]:
+def build_params(
+    fn: Callable[..., Any],
+    where: str,
+) -> tuple[list[ParamSpec], list[DepSpec]]:
     """Parameter specs from ``fn``'s signature; returns (cli_specs, dep_specs).
 
     Raises ``DefinitionError`` for unsupported parameters, clashing names,
@@ -191,7 +195,9 @@ def build_params(fn: Callable[..., Any], where: str) -> tuple[list[ParamSpec], l
             if param.name in dep_seen:
                 raise DefinitionError(f"{where}: {param.name!r} appears twice")
             dep_seen.add(param.name)
-            dep_specs.append(DepSpec(param.name, strip_optional(annotation), injection))
+            dep_specs.append(
+                DepSpec(param.name, strip_optional(annotation), injection),
+            )
             continue
 
         # --- CLI path ---
@@ -228,7 +234,11 @@ def build_params(fn: Callable[..., Any], where: str) -> tuple[list[ParamSpec], l
             kind = "flag"
         else:
             kind = "arg" if default is _MISSING else "flag"
-        if kind == "flag" and default is _MISSING and strip_optional(annotation) is bool:
+        if (
+            kind == "flag"
+            and default is _MISSING
+            and strip_optional(annotation) is bool
+        ):
             default = False
         cli_specs.append(
             ParamSpec(

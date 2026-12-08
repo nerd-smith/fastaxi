@@ -14,16 +14,15 @@ class TestLangChain:
     """Verify tools work when wrapped in LangChain's StructuredTool."""
 
     @pytest.fixture()
-    def langchain_tools(
-        self, tools: list[Callable[..., str]]
-    ) -> list[Any]:
+    def langchain_tools(self, tools: list[Callable[..., str]]) -> list[Any]:
         return [
             lc_tools.StructuredTool.from_function(t, parse_docstring=True)
             for t in tools
         ]
 
     def test_langchain_structured_tool_from_function(
-        self, langchain_tools: list[Any]
+        self,
+        langchain_tools: list[Any],
     ) -> None:
         """GIVEN a list of AXI tools WHEN wrapped in StructuredTool THEN the name,
         description, and parameter schema are sensible."""
@@ -37,7 +36,8 @@ class TestLangChain:
         assert "id" in view.args_schema.model_fields  # id is a required field
 
     def test_langchain_invoke_returns_same_text(
-        self, langchain_tools: list[Any]
+        self,
+        langchain_tools: list[Any],
     ) -> None:
         """GIVEN an AXI command tool WHEN invoked via .invoke() THEN it returns
         the same text the CLI would print (CSV with totals and next-step hints)."""
@@ -52,14 +52,10 @@ class TestLangChain:
         assert "count:" in out_done  # totals present
         assert "todo-axi view <id>" in out_done  # next-step hint
 
-    def test_langchain_error_handling(
-        self, langchain_tools: list[Any]
-    ) -> None:
+    def test_langchain_error_handling(self, langchain_tools: list[Any]) -> None:
         """GIVEN an error-prone AXI command tool WHEN called with bad input THEN
         LangChain/Pydantic raises a validation error (not the AXI error text)."""
         by_name = {t.name: t for t in langchain_tools}
 
         with pytest.raises(PydanticError):
-            by_name["todo_axi_view"].invoke(
-                {"title": "should-be-id"}
-            )  # type: ignore[arg-type]
+            by_name["todo_axi_view"].invoke({"title": "should-be-id"})  # type: ignore[arg-type]

@@ -6,14 +6,13 @@ from collections.abc import Iterator
 from typing import Annotated
 
 import pytest
-
 from pydantic import BaseModel
 
 from fastaxi import AXI, Depends
 from fastaxi.errors import AxiError, DefinitionError
 
-
 # -- helper: minimal store for testing --------------------------------------
+
 
 class FakeStore(BaseModel):
     """A simple in-memory store for test isolation."""
@@ -22,7 +21,13 @@ class FakeStore(BaseModel):
     closed: int = 0
 
     def query(self, *, status: str) -> list[dict[str, object]]:
-        return [{"id": self.created + 1, "title": f"item {status}", "status": status}]
+        return [
+            {
+                "id": self.created + 1,
+                "title": f"item {status}",
+                "status": status,
+            },
+        ]
 
     def get(self, id: int) -> dict[str, object] | None:
         return {"id": id, "title": "found"}
@@ -49,7 +54,6 @@ class _EventDB(BaseModel):
 
 def _event_db_gen() -> Iterator[_EventDB]:
     """Generator dependency factory for event tracking."""
-    global _events
     _events.clear()
     _events.append("open")
     db = _EventDB()
@@ -93,6 +97,7 @@ def _get_debug(st: Annotated[FakeStore, Depends(_get_store)]) -> DebugHelper:
 
 # -- Dummy classes for error-path tests -------------------------------------
 
+
 class NonExistentType:
     """Placeholder type never actually resolved (triggers lookup failure)."""
 
@@ -110,6 +115,7 @@ def _reset_globals():
 
 
 # -- 1. Injected params are invisible on CLI surface ------------------------
+
 
 def test_injected_param_absent_from_help_and_usage() -> None:
     """
@@ -165,12 +171,14 @@ def test_injected_param_absent_from_tools_signature() -> None:
 
     tools = {t.__name__: t for t in app.tools()}
     import inspect
+
     params = inspect.signature(tools["t_go"]).parameters
     assert "x" in params
     assert "store" not in params
 
 
 # -- 2. Basic injection via Annotated and FastAPI-style default ---------------
+
 
 def test_annotated_depends_form() -> None:
     """
@@ -221,6 +229,7 @@ def test_fastapi_style_default_form() -> None:
 
 # -- 3. Recursive sub-dependency --------------------------------------------
 
+
 def test_nested_dependency_resolution() -> None:
     """
     GIVEN dep_a depends on dep_b which returns a value
@@ -240,6 +249,7 @@ def test_nested_dependency_resolution() -> None:
 
 
 # -- 4. Caching: one dep used twice ==========================================
+
 
 def test_same_dep_used_twice_runs_once() -> None:
     """
@@ -286,6 +296,7 @@ def test_use_cache_false_runs_multiple_times() -> None:
 
 
 # -- 5. Yield-based teardown ------------------------------------------------
+
 
 def test_yield_teardown_on_success() -> None:
     """
@@ -335,6 +346,7 @@ def test_yield_teardown_on_axierror() -> None:
 
 # -- 6. Error cases ---------------------------------------------------------
 
+
 def test_missing_provider_raises_definition_error() -> None:
     """
     GIVEN a parameter annotated with Depends() but no provider registered
@@ -352,7 +364,6 @@ def test_missing_provider_raises_definition_error() -> None:
         app.validate()
 
 
-
 def test_unresolvable_type_without_depends_raises_at_registration() -> None:
     """
     GIVEN a non-CLI type parameter without Depends(...) annotation
@@ -361,7 +372,11 @@ def test_unresolvable_type_without_depends_raises_at_registration() -> None:
     """
     app = AXI("t")
 
-    with pytest.raises(DefinitionError, match="cannot come from the command line"):
+    with pytest.raises(
+        DefinitionError,
+        match="cannot come from the command line",
+    ):
+
         @app.command(name="nocli")
         def nocli(obj: NonCliClass) -> str:
             """No cli."""
@@ -369,6 +384,7 @@ def test_unresolvable_type_without_depends_raises_at_registration() -> None:
 
 
 # -- 7. Dependency overrides for testing ------------------------------------
+
 
 def test_dependency_override_by_callable() -> None:
     """
@@ -425,6 +441,7 @@ def test_dependency_override_by_type() -> None:
 
 # -- 8. Docstring validation ------------------------------------------------
 
+
 def test_documenting_injected_param_does_not_warn() -> None:
     """
     GIVEN a command that documents an injected parameter in its docstring
@@ -453,6 +470,7 @@ def test_documenting_injected_param_does_not_warn() -> None:
 
 
 # -- 9. Provider by type via app.provide ------------------------------------
+
 
 def test_app_provide_decorator_syntax() -> None:
     """

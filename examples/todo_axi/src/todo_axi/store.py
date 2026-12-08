@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from .models import Comment, NewTodo, Status, Todo, TodoDetail
 
@@ -18,6 +18,7 @@ _todos: dict[int, TodoDetail] = {}
 
 
 def reset() -> None:
+    """Repopulate the store with the seed todos."""
     _todos.clear()
     for t in (
         TodoDetail(
@@ -39,12 +40,12 @@ def reset() -> None:
             comments=[
                 Comment(
                     author="bob",
-                    at=datetime(2026, 11, 20, 14, 2, tzinfo=timezone.utc),
+                    at=datetime(2026, 11, 20, 14, 2, tzinfo=UTC),
                     text="Started on the quickstart",
                 ),
                 Comment(
                     author="alice",
-                    at=datetime(2026, 11, 21, 9, 15, tzinfo=timezone.utc),
+                    at=datetime(2026, 11, 21, 9, 15, tzinfo=UTC),
                     text="Can we add a TOON primer, too?",
                 ),
             ],
@@ -71,6 +72,7 @@ def query(
     assignee: str | None = None,
     limit: int | None = None,
 ) -> list[Todo]:
+    """Return todos matching the filters, ordered by id."""
     rows = [
         Todo.model_validate(t.model_dump(include=set(Todo.model_fields)))
         for t in sorted(_todos.values(), key=lambda t: t.id)
@@ -81,14 +83,17 @@ def query(
 
 
 def count(**filters: object) -> int:
+    """Return how many todos match the filters."""
     return len(query(**filters))  # type: ignore[arg-type]
 
 
 def get(id: int) -> TodoDetail | None:
+    """Return one todo with its detail, or ``None``."""
     return _todos.get(id)
 
 
 def create(new: NewTodo) -> TodoDetail:
+    """Add a new open todo and return it."""
     todo = TodoDetail(
         id=max(_todos, default=0) + 1,
         status=Status.open,
@@ -99,6 +104,7 @@ def create(new: NewTodo) -> TodoDetail:
 
 
 def close(id: int) -> None:
+    """Mark a todo as done."""
     _todos[id] = _todos[id].model_copy(update={"status": Status.done})
 
 

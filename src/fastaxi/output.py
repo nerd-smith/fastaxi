@@ -196,7 +196,9 @@ def build_plan(
     if plan.is_list:
         # Lists of records get a plural key ("Todo" -> "todos"); anything
         # else falls back to "items".
-        plan.items_key = plural(item.__name__) if fields is not None else "items"
+        plan.items_key = (
+            plural(item.__name__) if fields is not None else "items"
+        )
         if fields is not None:
             plan.csv_ok = all(
                 is_scalar(record_field.annotation) for record_field in fields

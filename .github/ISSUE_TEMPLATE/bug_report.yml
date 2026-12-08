@@ -1,0 +1,70 @@
+name: Bug report
+description: Report something that is broken or behaving unexpectedly
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please fill out the sections
+        below so we can reproduce and fix it quickly.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+      placeholder: When I ran `myapp list --format csv`, ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: |
+        Minimal code or commands that reproduce the behavior. The smaller the
+        repro, the faster the fix.
+      value: |
+        ```python
+        from fastaxi import AXI
+
+        app = AXI("demo")
+
+        @app.command(name="hello")
+        def hello() -> str:
+            return "world"
+
+        app.run()
+        ```
+      render: python
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: fastaxi version
+      description: Output of `uv run python -c "import importlib.metadata; print(importlib.metadata.version('fastaxi'))"`
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: Output of `uv run python --version`
+      placeholder: 3.12.7
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: Stack traces, logs, OS, or anything else that might help.
+    validations:
+      required: false

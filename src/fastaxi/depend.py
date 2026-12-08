@@ -21,7 +21,8 @@ if TYPE_CHECKING:
 
 
 def _collect_dep_spec_for_fn(
-    fn: Callable[..., Any], where: str = "",
+    fn: Callable[..., Any],
+    where: str = "",
 ) -> list[DepSpec]:
     """Extract DepSpec entries from *fn*'s signature for recursive resolution."""
     from pydantic import PydanticSchemaGenerationError, TypeAdapter
@@ -29,7 +30,9 @@ def _collect_dep_spec_for_fn(
     try:
         type_hints = get_type_hints(fn, include_extras=True)
     except NameError as exc:
-        raise DefinitionError(f"{where}: cannot resolve type hints ({exc})") from exc
+        raise DefinitionError(
+            f"{where}: cannot resolve type hints ({exc})",
+        ) from exc
 
     specs: list[DepSpec] = []
     for param in inspect.signature(fn).parameters.values():
@@ -182,7 +185,9 @@ class Scope:
     def _lookup(self, spec: DepSpec) -> Callable[..., Any]:
         """Find the actual callable for this dependency specification."""
         dep_fn = spec.injection.dependency
-        overrides: dict[Any, Callable[..., Any]] = self._app.dependency_overrides
+        overrides: dict[Any, Callable[..., Any]] = (
+            self._app.dependency_overrides
+        )
         if dep_fn and dep_fn in overrides:
             return overrides[dep_fn]
         if spec.annotation in overrides:

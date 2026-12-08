@@ -63,11 +63,11 @@ dev = [
     "openai-agents>=0.26.0",
     "pydantic-ai>=2.77.0",
 ]
-docs = ["mkdocs-material>=9.7.7", "mkdocstrings[python]>=1.0.6"]
+docs = ["zensical>=0.1.5", "mkdocstrings[python]>=1.0.6"]
 
 [tool.ruff]
 line-length = 80
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 # Every public class, function and method needs a docstring. Constructors and magic
@@ -83,12 +83,17 @@ ban-relative-imports = "parents"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D1"]
 "examples/**" = ["D1"]
+# `Depends(...)` in argument defaults is fastaxi's documented dependency
+# injection idiom (see README and docs/depend.md), so B008 is a false
+# positive wherever the DI pattern is exercised.
+"tests/fastaxi/test_depend.py" = ["B008"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 required_plugins = ["pytest-cov"]
 # Measure coverage on every run (settings below); pass --no-cov to skip it.
-addopts = ["--cov", "--cov-report=term-missing"]
+# --cov-fail-under=80 makes the suite fail below 80% coverage (CI enforces it).
+addopts = ["--cov", "--cov-report=term-missing", "--cov-fail-under=80"]
 
 [tool.coverage.run]
 source = ["fastaxi"]
@@ -100,5 +105,5 @@ exclude_also = ["if TYPE_CHECKING:", "@overload"]
 [tool.basedpyright]
 include = ["src", "tests", "examples"]
 extraPaths = ["examples", "examples/todo_axi/src"]
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 typeCheckingMode = "strict"
