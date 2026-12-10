@@ -15,6 +15,9 @@ Style: TypeAlias = Literal["cli", "tool"]
 _NUMBER = re.compile(r"^-\d+(\.\d+)?$")
 
 
+DEFAULT_PAGE_SIZE = 50
+
+
 @dataclass
 class Controls:
     """Built-in per-command flags handled by the framework."""
@@ -23,6 +26,8 @@ class Controls:
     fields: str | None = None
     format: str | None = None
     full: bool = False
+    limit: int | None = None
+    offset: int | None = None
 
 
 @dataclass
@@ -32,6 +37,7 @@ class ControlSet:
     fields: bool = False
     format: bool = False
     full: bool = False
+    paginate: bool = False
 
     def flags(self) -> list[str]:
         """The enabled control flags, e.g. ``["--fields", "--full"]``."""
@@ -41,6 +47,8 @@ class ControlSet:
                 ("--fields", self.fields),
                 ("--format", self.format),
                 ("--full", self.full),
+                ("--limit", self.paginate),
+                ("--offset", self.paginate),
             )
             if enabled
         ]
@@ -67,6 +75,16 @@ def _take_value(
 
 def _first_error(exc: ValidationError) -> ErrorDetails:
     return exc.errors(include_url=False)[0]
+
+
+def _page_number(name: str, value: str) -> int:
+    """A ``--limit``/``--offset`` value: a non-negative integer."""
+    if not value.isdigit():
+        raise UsageError(
+            f"invalid value for {name}",
+            hint=f"expected a non-negative integer (got {value})",
+        )
+    return int(value)
 
 
 def _label(spec: ParamSpec, style: Style) -> str:
@@ -160,6 +178,28 @@ def parse_argv(
             continue
         if name == "--full" and allowed_controls.full:
             controls.full = True
+            continue
+        if name == "--limit" and allowed_controls.paginate:
+            raw_limit, index = _take_value(
+                tokens,
+                index,
+                name,
+                has_eq,
+                value,
+                usage,
+            )
+            controls.limit = _page_number(name, raw_limit)
+            continue
+        if name == "--offset" and allowed_controls.paginate:
+            raw_offset, index = _take_value(
+                tokens,
+                index,
+                name,
+                has_eq,
+                value,
+                usage,
+            )
+            controls.offset = _page_number(name, raw_offset)
             continue
 
         spec = flag_map.get(name)

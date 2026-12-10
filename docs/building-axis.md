@@ -134,6 +134,37 @@ $ todo-axi list --assignee carol
 result: no open todos assigned to carol
 ```
 
+## Pagination
+
+Long lists are paged by the framework. `paginate=True` adds `--limit` and `--offset` to a
+list command, and fastaxi slices the list it gets, so the count is exact and the output suggests
+the next page:
+
+```python
+@app.command(name="list", paginate=True)
+def list_todos(status: str = "open") -> list[Todo]:
+    """List todos."""
+    return db.query(status)
+```
+
+```
+$ todo-axi list --limit 2
+id,title,status
+41,Fix login redirect,open
+42,"Write docs, examples",open
+count: 2 of 213 total
+help[1]: todo-axi list --offset 2
+```
+
+- The defaults are `--limit 50` and `--offset 0`. The whole list is still fetched and then
+  sliced, which suits small and medium data; the count is exact because fastaxi saw every item.
+- When more items remain, the output suggests the same command with the next `--offset`, so an
+  agent can page through without guessing.
+- To page at the source instead - for expensive queries - declare `limit: int` and
+  `offset: int` parameters yourself. fastaxi passes the values in and does not slice; set
+  `Response.total` so the count stays exact, and suggest the next page yourself. Declaring
+  only one of the two is a definition error.
+
 ## The home view
 
 `@app.home` registers what the tool shows when it runs with no arguments. Instead of a usage

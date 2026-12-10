@@ -17,6 +17,7 @@ from typing import (
     Any,
     NoReturn,
     TypeVar,
+    cast,
     get_type_hints,
     overload,
 )
@@ -26,7 +27,7 @@ from .errors import AxiError, DefinitionError, UsageError, did_you_mean
 from .help import command_help, display_bin, group_help, parse_docstring
 from .output import FORMATS, MAX_DEFAULT_FIELDS, OutputPlan, build_plan
 from .params import DepSpec, ParamSpec, build_params
-from .parsing import ControlSet, parse_argv
+from .parsing import DEFAULT_PAGE_SIZE, Controls, ControlSet, parse_argv
 from .rendering import Rendered, encode, render
 from .response import Extras, data_annotation, split_result
 from .tools import build_tool
@@ -72,6 +73,7 @@ class Command:
         max_default_fields: int = MAX_DEFAULT_FIELDS,
         next_steps: Sequence[str] | None = None,
         empty: str | None = None,
+        paginate: bool = False,
         is_home: bool = False,
     ) -> None:
         """Build a command from *fn* and validate its definition.
@@ -91,6 +93,10 @@ class Command:
             next_steps: Follow-up commands suggested with the output;
                 ``{bin}`` becomes the tool name.
             empty: Message shown when the command returns an empty list.
+            paginate: Whether the command offers ``--limit`` and ``--offset``.
+                The framework pages the returned list and suggests the next
+                page, unless the function declares ``limit`` and ``offset``
+                parameters itself, in which case it pages them.
             is_home: Whether this is the home view, run with no arguments.
 
         Raises:
@@ -129,10 +135,20 @@ class Command:
             max_default_fields=max_default_fields,
             is_home=is_home,
         )
+        declared = {"limit", "offset"} & {spec.name for spec in self.params}
+        if paginate and declared and declared != {"limit", "offset"}:
+            raise DefinitionError(
+                f"{where}: paginate=True needs both 'limit' and 'offset' "
+                "parameters, or neither",
+            )
+        # A command that declares both parameters pages them itself; the
+        # framework only reserves the flags when the command does not.
+        self.pages_itself = paginate and declared == {"limit", "offset"}
         self.controls = ControlSet(
             fields=self.plan.supports_fields,
             format=root.format_flag and self.plan.csv_ok and not is_home,
             full=bool(self.plan.truncate),
+            paginate=paginate and not self.pages_itself,
         )
         taken = {spec.flag for spec in self.params} | {
             alias for spec in self.params for alias in spec.aliases
@@ -471,6 +487,7 @@ class Group:
         max_default_fields: int = MAX_DEFAULT_FIELDS,
         next_steps: Sequence[str] | None = None,
         empty: str | None = None,
+        paginate: bool = False,
     ) -> Callable[[CommandFn], CommandFn]: ...
 
     def command(
@@ -484,6 +501,7 @@ class Group:
         max_default_fields: int = MAX_DEFAULT_FIELDS,
         next_steps: Sequence[str] | None = None,
         empty: str | None = None,
+        paginate: bool = False,
     ) -> Any:
         """Register a command.
 
@@ -502,6 +520,10 @@ class Group:
             next_steps: Follow-up commands suggested with the output;
                 ``{bin}`` becomes the tool name.
             empty: Message shown when the command returns an empty list.
+            paginate: Whether the command offers ``--limit`` and ``--offset``.
+                The framework pages the returned list and suggests the next
+                page, unless the function declares ``limit`` and ``offset``
+                parameters itself, in which case it pages them.
 
         Returns:
             The decorated function unchanged. A command can replace
@@ -534,6 +556,7 @@ class Group:
                     max_default_fields=max_default_fields,
                     next_steps=next_steps,
                     empty=empty,
+                    paginate=paginate,
                 ),
             )
             return fn
@@ -1100,6 +1123,9 @@ class AXI(Group):
 
         result, extras = cmd.invoke(values)
 
+        if cmd.controls.paginate and not cmd.pages_itself:
+            result, extras = _page_result(cmd, result, extras, controls)
+
         full_command = shlex.join(
             [self.name, *cmd.path.split(), *remaining, "--full"],
         )
@@ -1119,6 +1145,37 @@ class AXI(Group):
             stdout.flush()  # keep CSV body before its metadata when streams are merged
             _write(stderr, rendered.stderr)
         return 0
+
+
+def _page_result(
+    cmd: Command,
+    result: object,
+    extras: Extras,
+    controls: Controls,
+) -> tuple[object, Extras]:
+    """Slice a paginated command's list result and record the next page.
+
+    Args:
+        cmd: The command that ran.
+        result: The command's data; only lists are paged, anything else
+            passes through untouched.
+        extras: The extras collected during the run.
+        controls: The parsed control flags, with ``limit``/``offset``.
+
+    Returns:
+        The page to render, with ``total`` and a next-page suggestion set.
+    """
+    if not isinstance(result, (list, tuple)):
+        return result, extras
+    items = list(cast("Sequence[object]", result))
+    offset = controls.offset or 0
+    limit = controls.limit if controls.limit is not None else DEFAULT_PAGE_SIZE
+    shown = items[offset : offset + limit]
+    extras.total = len(items)
+    if offset + len(shown) < len(items):
+        step = f"{shlex.join([cmd.parent.root.name, *cmd.path.split()])} --offset {offset + limit}"
+        extras.next_steps.insert(0, step)
+    return shown, extras
 
 
 def _write(stream: IO[str], text: str) -> None:

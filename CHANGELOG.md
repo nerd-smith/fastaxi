@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Built-in pagination** - ``@app.command(paginate=True)`` adds ``--limit`` (default 50) and ``--offset`` (default 0) to a list command. fastaxi slices the returned list, reports an exact ``count: N of M total``, and suggests the next page (``help[n]: <cmd> --offset N``) when more items remain. A command that declares ``limit`` and ``offset`` parameters itself pages at the source instead: fastaxi passes the values in and leaves slicing to it. Declaring only one of the two is a ``DefinitionError``.
+
 - **Dependency injection** — ``Depends()``, ``app.provide()``, and ``dependency_overrides``. Parameters marked with ``Annotated[T, Depends(factory)]`` or defaulting to ``Depends(factory)`` are resolved from callable factories instead of CLI arguments. Supports recursive sub-dependencies, per-invocation caching (``use_cache=True``), fresh instances (``use_cache=False``), yield-based teardown via generator dependencies, and override by callable identity or type for testing. Providers can also be registered globally via ``app.provide(Type)(factory)`` and resolved with bare ``Depends()`` that matches by type. See [Dependency Injection](dependencies.md).
 
 ### Examples & documentation

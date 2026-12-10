@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any, cast
 
+from .parsing import DEFAULT_PAGE_SIZE
+
 if TYPE_CHECKING:
     from .axi import Command, Group
     from .params import ParamSpec
@@ -199,6 +201,11 @@ def command_help(cmd: Command) -> str:
         )
     if cmd.controls.full:
         rows.append(("--full", "Show long text without truncation"))
+    if cmd.controls.paginate:
+        rows.append(
+            ("--limit <n>", f"Rows to show (default: {DEFAULT_PAGE_SIZE})"),
+        )
+        rows.append(("--offset <n>", "Rows to skip (default: 0)"))
     if rows:
         lines += ["", "flags:"] + _table(rows)
     if extra:
