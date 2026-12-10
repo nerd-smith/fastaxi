@@ -49,7 +49,9 @@ class TestPydanticAI:
         defaults to the empty string."""
         agent, _ = agent_with_axi_tool
 
-        schema = agent._function_toolset.tools["todo_axi"].function_schema.json_schema
+        schema = agent._function_toolset.tools[
+            "todo_axi"
+        ].function_schema.json_schema
 
         assert schema.get("additionalProperties") is False
         assert schema["properties"]["command"]["default"] == ""

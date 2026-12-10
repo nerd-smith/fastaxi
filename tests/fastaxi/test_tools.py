@@ -82,9 +82,7 @@ def test_errors_come_back_as_text(tool: Any) -> None:
         command
     THEN each returns the CLI's error text
     """
-    assert (
-        tool("view 99") == "error: todo 99 not found\nhelp[1]: todo-axi list"
-    )
+    assert tool("view 99") == "error: todo 99 not found\nhelp[1]: todo-axi list"
     assert tool("list --state done") == (
         "error: unknown flag --state\n"
         "hint: did you mean --status?\n"

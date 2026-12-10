@@ -175,7 +175,9 @@ def test_injected_param_is_not_reachable_through_the_tool() -> None:
         return str(store.create(value=x)["id"])
 
     assert app.tool()("go 3") == "1"
-    assert app.tool()("go 3 --store x").startswith("error: unknown flag --store")
+    assert app.tool()("go 3 --store x").startswith(
+        "error: unknown flag --store",
+    )
 
 
 # -- 2. Basic injection via Annotated and FastAPI-style default ---------------
