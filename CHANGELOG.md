@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Examples & documentation
 
-- **Todo AXI example demonstrates DI** — the home view's clock is now injected via ``Annotated[date, Depends(get_today)]`` instead of calling ``store.today()``, and the example's tests pin the date with ``app.dependency_overrides[get_today]`` instead of monkeypatching.
+- **Todo AXI example demonstrates DI** — the home view's clock is now injected via ``Annotated[date, Depends(get_today)]`` instead of calling ``store.today()``, and the example's tests pass ``today`` straight to ``home()`` instead of monkeypatching.
+- **Testing docs lead with direct function calls** — ``docs/testing.md`` now teaches importing a command and calling it, asserting on the data it returns, its ``Response`` extras, and the ``AxiError`` or ``ValidationError`` it raises. ``app.invoke()`` is kept as a short secondary section for checking the CLI surface (flags, ``--help``, exit codes), and ``app.check()`` covers docstring drift. The example's tests were rewritten the same way: ``examples/todo_axi/tests/test_todo_axi.py`` calls ``home()``, ``list_todos()``, ``view()``, ``add()`` and ``close()`` directly, with an autouse fixture resetting the store.
 - **uv workspace** — ``examples/todo_axi`` is now a workspace member of the root project (``[tool.uv.workspace]``), resolved from the local checkout via ``tool.uv.sources``. Its standalone ``uv.lock`` is gone; run ``uv`` commands from the example directory as before and they use the root lockfile. The fastaxi version is bumped to ``0.3.0`` to match the DI release this example targets.
 
 ### Changed

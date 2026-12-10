@@ -18,8 +18,8 @@ app = AXI(
 def get_today() -> date:
     """Today's date, injected into commands that need a clock.
 
-    Tests swap it out with ``app.dependency_overrides[get_today]`` instead of
-    monkeypatching the store.
+    Tests call the command directly and pass ``today`` themselves, so this
+    provider only runs when the command goes through the CLI.
     """
     return date.today()
 

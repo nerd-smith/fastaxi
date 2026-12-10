@@ -124,6 +124,10 @@ Teardown runs on both success and error paths. The code after ``yield`` always e
 
 ## Overriding for testing
 
+A test that calls the command function directly just passes the dependency as an
+argument — see [Testing](testing.md). Overrides are for runs that go through the
+CLI, or for dependencies resolved several levels down.
+
 Replace any dependency during a test run:
 
 ```python

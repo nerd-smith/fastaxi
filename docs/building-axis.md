@@ -160,8 +160,8 @@ def home(
 ```
 
 The `today` parameter is injected with `Depends(get_today)` rather than parsed
-from the command line — see [Dependency Injection](dependencies.md). Tests
-replace the clock with `app.dependency_overrides[get_today]`.
+from the command line — see [Dependency Injection](dependencies.md). Tests call
+`home(today=date(2026, 11, 25))` directly, so the clock is just an argument.
 
 ```
 $ todo-axi

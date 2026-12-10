@@ -360,7 +360,7 @@ After changing `todo.py`, run `uv tool install . --reinstall` to update the inst
   with `todo-axi setup`.
 - [Agent-framework tools](tools.md): hand the CLI to PydanticAI, LangChain or the OpenAI
   Agents SDK as one tool.
-- [Testing](testing.md): run the tool from pytest.
+- [Testing](testing.md): test your commands as the plain functions they are.
 
 A fuller version of this tool, split into modules, with dates, comments, a create command and
 tests, lives in

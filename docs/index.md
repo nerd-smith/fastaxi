@@ -42,5 +42,5 @@ uv add fastaxi
 - **[Agent-framework tools](tools.md)**: your CLI as one tool for PydanticAI, LangChain or the
   OpenAI Agents SDK.
 - **[Dependency Injection](dependencies.md)**: inject factories, generators, and overrides.
-- **[Testing](testing.md)**: run your tool in-process from pytest.
+- **[Testing](testing.md)**: call your command functions from pytest.
 - **[API reference](reference.md)**: every public class and function.
