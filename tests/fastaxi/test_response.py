@@ -146,8 +146,7 @@ def test_tools_and_async_commands_use_the_response_too() -> None:
         return [], Response(empty="no jobs queued")
 
     assert app.invoke("jobs").stdout == "result: no jobs queued\n"
-    tool = app.tools()[0]
-    assert asyncio.run(tool()) == "result: no jobs queued"
+    assert app.tool()("jobs") == "result: no jobs queued"
 
 
 def test_an_ordinary_pair_is_not_mistaken_for_a_response() -> None:

@@ -76,6 +76,6 @@ A complete version lives in [examples/todo_axi](examples/todo_axi).
   flags, errors and help text.
 - [Connecting to coding agents](https://nerd-smith.github.io/fastaxi/coding-agents/): session
   hooks and Agent Skills for Claude Code, Codex and OpenCode.
-- [Agent-framework tools](https://nerd-smith.github.io/fastaxi/tools/): the same commands as
-  PydanticAI, LangChain or OpenAI Agents SDK tools.
+- [Agent-framework tools](https://nerd-smith.github.io/fastaxi/tools/): your CLI as one tool
+  for PydanticAI, LangChain or the OpenAI Agents SDK.
 - [API reference](https://nerd-smith.github.io/fastaxi/reference/)

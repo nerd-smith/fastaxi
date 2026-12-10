@@ -39,8 +39,8 @@ uv add fastaxi
 - **[Building AXIs](building-axis.md)**: return types, output, flags, errors and help text.
 - **[Connecting to coding agents](coding-agents.md)**: session hooks and Agent Skills for
   Claude Code, Codex and OpenCode.
-- **[Agent-framework tools](tools.md)**: the same commands as PydanticAI, LangChain or OpenAI
-  Agents SDK tools.
+- **[Agent-framework tools](tools.md)**: your CLI as one tool for PydanticAI, LangChain or the
+  OpenAI Agents SDK.
 - **[Dependency Injection](dependencies.md)**: inject factories, generators, and overrides.
 - **[Testing](testing.md)**: run your tool in-process from pytest.
 - **[API reference](reference.md)**: every public class and function.

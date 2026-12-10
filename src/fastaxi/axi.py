@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import (
     IO,
     Any,
-    Literal,
     NoReturn,
     TypeVar,
     get_type_hints,
@@ -30,7 +29,7 @@ from .params import DepSpec, ParamSpec, build_params
 from .parsing import ControlSet, parse_argv
 from .rendering import Rendered, encode, render
 from .response import Extras, data_annotation, split_result
-from .tools import build_tools
+from .tools import build_tool
 
 VERSION_FLAGS = ("--version", "-v", "-V")
 
@@ -777,39 +776,18 @@ class AXI(Group):
 
         return render_skill(self)
 
-    def tools(
-        self,
-        *,
-        prefix: str | None = None,
-        include: Sequence[str] | None = None,
-        exclude: Sequence[str] | None = None,
-        home: bool = True,
-        errors: Literal["return", "raise"] = "return",
-    ) -> list[Callable[..., Any]]:
-        """Each command as a plain function, ready to hand to an agent
+    def tool(self) -> Callable[[str], str]:
+        """This tool's CLI as one plain function, ready to hand to an agent
         framework.
 
-        Args:
-            prefix: Tool-name prefix; defaults to the app name.
-            include: Command paths to include, such as ``"list"`` or
-                ``"repo ls"``.
-            exclude: Command paths to leave out.
-            home: Whether to include the home view.
-            errors: Whether errors come back as text (``"return"``) or are
-                raised (``"raise"``).
+        The function takes the command line as a single string — the same
+        arguments, flags and errors a shell would pass — and returns the CLI's
+        text output. An empty string runs the app's overview.
 
         Returns:
-            One callable per command, named ``<prefix>_<command>``; tools
-            return the CLI's text output. See ``fastaxi.tools``.
+            One callable named after the app; see ``fastaxi.tools``.
         """
-        return build_tools(
-            self,
-            prefix=prefix,
-            include=list(include) if include else None,
-            exclude=list(exclude) if exclude else None,
-            home=home,
-            errors=errors,
-        )
+        return build_tool(self)
 
     def check(self) -> tuple[list[str], list[str]]:
         """Check docstrings against signatures.

@@ -19,17 +19,8 @@ def _reset_store():
 
 
 @pytest.fixture()
-def tools() -> list[Callable[..., str]]:
-    """Return the tools list from the todo-axi example."""
+def tool() -> Callable[[str], str]:
+    """Return the single CLI tool from the todo-axi example."""
     from todo_axi.cli import app
 
-    return app.tools()
-
-
-@pytest.fixture()
-def view_tool(tools: list[Callable[..., str]]) -> Callable[..., str]:
-    """The ``todo_axi_view`` tool extracted from the full tools list."""
-    for t in tools:
-        if t.__name__ == "todo_axi_view":
-            return t
-    raise RuntimeError("todo_axi_view tool not found")
+    return app.tool()

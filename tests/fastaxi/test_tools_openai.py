@@ -1,4 +1,4 @@
-"""OpenAI Agents SDK integration tests for AXI tools."""
+"""OpenAI Agents SDK integration test for the single AXI tool."""
 
 from __future__ import annotations
 
@@ -10,43 +10,31 @@ from agents import function_tool as oai_function_tool
 
 
 class TestOpenAIAgents:
-    """Verify tools work when wrapped in the OpenAI Agents SDK's FunctionTool."""
+    """Verify the tool works when wrapped in the OpenAI Agents SDK's
+    FunctionTool."""
 
     @pytest.fixture()
-    def oai_tools(
+    def oai_tool(
         self,
-        tools: list[Callable[..., str]],
-    ) -> list[Any]:
-        """Wrap every AXI tool in OpenAI Agents SDK's function_tool()."""
-        return [oai_function_tool(fn) for fn in tools]
+        tool: Callable[[str], str],
+    ) -> Any:
+        """Wrap the AXI tool in OpenAI Agents SDK's function_tool()."""
+        return oai_function_tool(tool)
 
-    def test_oai_function_tool_metadata(self, oai_tools: list[Any]) -> None:
-        """GIVEN an AXI tool WHEN wrapped in function_tool() THEN name,
+    def test_oai_function_tool_metadata(self, oai_tool: Any) -> None:
+        """GIVEN the AXI tool WHEN wrapped in function_tool() THEN name,
         description, and params_json_schema are populated correctly."""
-        by_name = {t.name: t for t in oai_tools}
+        assert oai_tool.name == "todo_axi"
+        assert oai_tool.description.startswith("Track todos")
+        assert "command" in oai_tool.params_json_schema["properties"]
 
-        view = by_name["todo_axi_view"]
-        assert view.name == "todo_axi_view"
-        assert view.description.startswith("Show one todo")
-        # id is a required field; 'full' also appears in required due to strict-mode schema generation
-        assert "id" in view.params_json_schema["required"]
+    def test_oai_params_json_schema_strict(self, oai_tool: Any) -> None:
+        """GIVEN the AXI tool WHEN wrapped in function_tool() THEN its JSON
+        schema describes the single command string."""
+        schema = oai_tool.params_json_schema
+        assert schema["properties"]["command"]["type"] == "string"
 
-    def test_oai_params_json_schema_strict(self, oai_tools: list[Any]) -> None:
-        """GIVEN an AXI tool WHEN wrapped in function_tool() THEN its strict JSON
-        schema rejects unknown properties and enforces required fields."""
-        by_name = {t.name: t for t in oai_tools}
-
-        list_tool = by_name["todo_axi_list"]
-        schema = list_tool.params_json_schema
-
-        assert schema.get("additionalProperties") is False
-        assert "status" in schema["properties"]
-        assert schema["properties"]["status"]["type"] == "string"
-
-    def test_oai_output_type_preserved(self, oai_tools: list[Any]) -> None:
-        """GIVEN an AXI tool THAT returns TOON/CSV text WHEN wrapped in
+    def test_oai_output_type_preserved(self, oai_tool: Any) -> None:
+        """GIVEN the AXI tool THAT returns TOON/CSV text WHEN wrapped in
         function_tool() THEN it retains string output compatibility."""
-        by_name = {t.name: t for t in oai_tools}
-
-        view = by_name["todo_axi_view"]
-        assert view.name is not None
+        assert oai_tool.name is not None

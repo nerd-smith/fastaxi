@@ -151,11 +151,12 @@ def test_injected_param_absent_from_help_and_usage() -> None:
     assert "results" in r.stdout
 
 
-def test_injected_param_absent_from_tools_signature() -> None:
+def test_injected_param_is_not_reachable_through_the_tool() -> None:
     """
     GIVEN a command with a dependency-injected parameter
-    WHEN it is turned into tools via app.tools()
-    THEN the tool signature contains only CLI-visible parameters
+    WHEN it is run through the single tool
+    THEN the injected parameter is resolved, and passing it as an argument
+        fails like any other unknown flag
     """
 
     def _make_store() -> FakeStore:
@@ -166,15 +167,15 @@ def test_injected_param_absent_from_tools_signature() -> None:
 
     @app.command(name="go")
     def go(x: int, store: Annotated[FakeStore, Depends()]) -> str:
-        """Go."""
-        return str(store.create(value=x)["title"])
+        """Go.
 
-    tools = {t.__name__: t for t in app.tools()}
-    import inspect
+        Args:
+            x: How many to create.
+        """
+        return str(store.create(value=x)["id"])
 
-    params = inspect.signature(tools["t_go"]).parameters
-    assert "x" in params
-    assert "store" not in params
+    assert app.tool()("go 3") == "1"
+    assert app.tool()("go 3 --store x").startswith("error: unknown flag --store")
 
 
 # -- 2. Basic injection via Annotated and FastAPI-style default ---------------

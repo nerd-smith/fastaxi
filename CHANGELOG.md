@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Agent-framework tools are now a single function** — ``app.tools()`` (one function per
+  command, with ``tool_spec``, ``ToolSpec`` and ``AxiToolError``) is replaced by ``app.tool()``,
+  which returns one function that acts like the CLI: it takes the command line as a single
+  string, parses it exactly like the shell would, and returns the CLI's text output. An empty
+  string runs the overview; errors come back as text.
 - **Removed the ``items_key`` command option** — ``@app.command(items_key=...)`` and ``@app.home(items_key=...)`` are gone. The key list output appears under is now always derived from the return annotation: a plural snake_case of the record type (``list[Todo]`` → ``todos``), falling back to ``items`` for lists without a record type.
 
 

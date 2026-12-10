@@ -358,8 +358,8 @@ After changing `todo.py`, run `uv tool install . --reinstall` to update the inst
   groups and async commands.
 - [Connecting to coding agents](coding-agents.md): install session hooks and an Agent Skill
   with `todo-axi setup`.
-- [Agent-framework tools](tools.md): hand the same commands to PydanticAI, LangChain or the
-  OpenAI Agents SDK.
+- [Agent-framework tools](tools.md): hand the CLI to PydanticAI, LangChain or the OpenAI
+  Agents SDK as one tool.
 - [Testing](testing.md): run the tool from pytest.
 
 A fuller version of this tool, split into modules, with dates, comments, a create command and
