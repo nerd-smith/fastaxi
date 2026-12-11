@@ -32,7 +32,7 @@ from pydantic import BaseModel
 
 from fastaxi import AXI, Default
 
-app = AXI("todo-axi", description="Track todos for the current project")
+todo_axi = AXI("todo-axi", description="Track todos for the current project")
 
 
 class Todo(BaseModel):
@@ -42,7 +42,7 @@ class Todo(BaseModel):
     assignee: str | None = None  # available with --fields
 
 
-@app.command(name="list", next_steps=["{bin} view <id>"])
+@todo_axi.command(name="list", next_steps=["{bin} view <id>"])
 def list_todos(status: str = "open") -> list[Todo]:
     """List todos.
 

@@ -28,7 +28,7 @@ Steps 2 to 6 add the rest of the file, in order.
 ```python
 from fastaxi import AXI
 
-app = AXI(
+todo_axi = AXI(
     "todo-axi",
     description="Track todos for the current project",
     version="0.1.0",

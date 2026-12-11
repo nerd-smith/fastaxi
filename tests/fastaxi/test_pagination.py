@@ -16,14 +16,14 @@ class Item(BaseModel):
 
 
 def make_app() -> AXI:
-    app = AXI("pagetest", version="0.0.1")
+    pagetest_axi = AXI("pagetest-axi", version="0.0.1")
 
-    @app.command(paginate=True)
+    @pagetest_axi.command(paginate=True)
     def items() -> list[Item]:
         """List items."""
         return [Item(id=i, name=f"n{i}") for i in range(120)]
 
-    @app.command(paginate=True)
+    @pagetest_axi.command(paginate=True)
     def mine(limit: int = 10, offset: int = 0) -> tuple[list[Item], Response]:
         """Page at the source.
 
@@ -36,7 +36,7 @@ def make_app() -> AXI:
             total=len(all_items),
         )
 
-    @app.command()
+    @pagetest_axi.command()
     def plain(limit: int = 50) -> list[Item]:
         """No pagination.
 
@@ -45,12 +45,12 @@ def make_app() -> AXI:
         """
         return [Item(id=i, name=f"n{i}") for i in range(limit)]
 
-    @app.command(paginate=True)
+    @pagetest_axi.command(paginate=True)
     def one() -> Item:
         """One item, not a list."""
         return Item(id=1, name="x")
 
-    return app
+    return pagetest_axi
 
 
 @pytest.fixture
@@ -69,7 +69,7 @@ def test_framework_pages_the_list(run: Any) -> None:
     rows = result.stdout.strip().splitlines()
     assert len(rows) - 1 == 50  # header plus 50 rows
     assert "count: 50 of 120 total" in result.stderr
-    assert "help[1]: pagetest items --offset 50" in result.stderr
+    assert "help[1]: pagetest-axi items --offset 50" in result.stderr
 
 
 def test_offset_takes_the_next_page(run: Any) -> None:
@@ -127,10 +127,10 @@ def test_half_declared_params_is_a_definition_error() -> None:
     WHEN it is registered with paginate=True
     THEN registration fails with a DefinitionError
     """
-    app = AXI("t", version="0.0.1")
+    test_axi = AXI("test-axi", version="0.0.1")
     with pytest.raises(DefinitionError, match="both .limit. and .offset."):
 
-        @app.command(paginate=True)
+        @test_axi.command(paginate=True)
         def half(limit: int = 5) -> list[Item]:
             """Half-declared.
 

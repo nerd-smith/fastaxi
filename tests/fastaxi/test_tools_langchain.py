@@ -22,8 +22,8 @@ class TestLangChain:
     ) -> None:
         """GIVEN the AXI tool WHEN wrapped in StructuredTool THEN its name and
         the single command parameter are sensible."""
-        assert langchain_tool.name == "todo_axi"
-        assert langchain_tool.description.startswith("Track todos")
+        assert langchain_tool.name == "sample_axi"
+        assert langchain_tool.description.startswith("Track sample tasks")
         assert list(langchain_tool.args_schema.model_fields) == ["command"]
 
     def test_langchain_invoke_returns_same_text(
@@ -33,11 +33,11 @@ class TestLangChain:
         """GIVEN the AXI tool WHEN invoked via .invoke() THEN it returns the
         same text the CLI would print for that command line."""
         out = langchain_tool.invoke({"command": "list --assignee carol"})
-        assert out == "result: no open todos assigned to carol"
+        assert out == "result: no open tasks assigned to carol"
 
         out_done = langchain_tool.invoke({"command": "list --status done"})
         assert "count:" in out_done  # totals present
-        assert "todo-axi view <id>" in out_done  # next-step hint
+        assert "sample-axi view <id>" in out_done  # next-step hint
 
     def test_langchain_empty_command_runs_overview(
         self,
@@ -46,4 +46,4 @@ class TestLangChain:
         """GIVEN the AXI tool WHEN invoked with no command THEN it runs the
         overview, as the CLI does with no arguments."""
         out = langchain_tool.invoke({})
-        assert out.startswith("bin: todo-axi")
+        assert out.startswith("bin: sample-axi")

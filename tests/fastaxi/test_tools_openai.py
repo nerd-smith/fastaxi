@@ -24,8 +24,8 @@ class TestOpenAIAgents:
     def test_oai_function_tool_metadata(self, oai_tool: Any) -> None:
         """GIVEN the AXI tool WHEN wrapped in function_tool() THEN name,
         description, and params_json_schema are populated correctly."""
-        assert oai_tool.name == "todo_axi"
-        assert oai_tool.description.startswith("Track todos")
+        assert oai_tool.name == "sample_axi"
+        assert oai_tool.description.startswith("Track sample tasks")
         assert "command" in oai_tool.params_json_schema["properties"]
 
     def test_oai_params_json_schema_strict(self, oai_tool: Any) -> None:

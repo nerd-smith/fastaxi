@@ -35,9 +35,9 @@ class TestPydanticAI:
         agent, _ = agent_with_axi_tool
         tools = agent._function_toolset.tools
 
-        assert "todo_axi" in tools
+        assert "sample_axi" in tools
 
-        schema = tools["todo_axi"].function_schema.json_schema
+        schema = tools["sample_axi"].function_schema.json_schema
         assert schema["properties"]["command"]["type"] == "string"
 
     def test_pydanticai_tool_schemas_match(
@@ -50,7 +50,7 @@ class TestPydanticAI:
         agent, _ = agent_with_axi_tool
 
         schema = agent._function_toolset.tools[
-            "todo_axi"
+            "sample_axi"
         ].function_schema.json_schema
 
         assert schema.get("additionalProperties") is False

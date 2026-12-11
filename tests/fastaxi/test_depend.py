@@ -122,17 +122,17 @@ def test_injected_param_absent_from_help_and_usage() -> None:
     GIVEN a command with a dependency-injected parameter
     WHEN its help is shown or usage is requested
     THEN the injected param is absent from ``usage: output
-    AND it still works when called via app.invoke()
+    AND it still works when called via test_axi.invoke()
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
     def provide_store() -> FakeStore:
         return FakeStore()
 
     # Register provider, then decorate the command separately
-    app.provide(FakeStore, provide_store)
+    test_axi.provide(FakeStore, provide_store)
 
-    @app.command(name="search")
+    @test_axi.command(name="search")
     def search(query: str, store: Annotated[FakeStore, Depends()]) -> str:
         """Search.
 
@@ -142,11 +142,11 @@ def test_injected_param_absent_from_help_and_usage() -> None:
         result = store.query(status=query)
         return f"{len(result)} results"
 
-    help_text = app.invoke("search --help").stdout
+    help_text = test_axi.invoke("search --help").stdout
     assert "<query>" in help_text
     assert "store" not in help_text
 
-    r = app.invoke("search hello")
+    r = test_axi.invoke("search hello")
     assert r.exit_code == 0
     assert "results" in r.stdout
 
@@ -162,10 +162,10 @@ def test_injected_param_is_not_reachable_through_the_tool() -> None:
     def _make_store() -> FakeStore:
         return FakeStore()
 
-    app = AXI("t")
-    app.provide(FakeStore, _make_store)
+    test_axi = AXI("test-axi")
+    test_axi.provide(FakeStore, _make_store)
 
-    @app.command(name="go")
+    @test_axi.command(name="go")
     def go(x: int, store: Annotated[FakeStore, Depends()]) -> str:
         """Go.
 
@@ -174,8 +174,8 @@ def test_injected_param_is_not_reachable_through_the_tool() -> None:
         """
         return str(store.create(value=x)["id"])
 
-    assert app.tool()("go 3") == "1"
-    assert app.tool()("go 3 --store x").startswith(
+    assert test_axi.tool()("go 3") == "1"
+    assert test_axi.tool()("go 3 --store x").startswith(
         "error: unknown flag --store",
     )
 
@@ -189,9 +189,9 @@ def test_annotated_depends_form() -> None:
     WHEN the command runs via CLI invoke
     THEN the factory is called once and its result reaches the command
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command(name="add")
+    @test_axi.command(name="add")
     def add(
         title: str,
         store: Annotated[FakeStore, Depends(lambda: FakeStore())],
@@ -199,7 +199,7 @@ def test_annotated_depends_form() -> None:
         """Add a todo."""
         return {"id": store.create(title=title)["id"]}
 
-    r = app.invoke('add "test"')
+    r = test_axi.invoke('add "test"')
     assert r.exit_code == 0
     assert "id: 1" in r.stdout
 
@@ -211,12 +211,12 @@ def test_fastapi_style_default_form() -> None:
     WHEN the command runs
     THEN the factory is called and injected like Annotated[...]
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
     def get_store() -> FakeStore:
         return FakeStore()
 
-    @app.command(name="close")
+    @test_axi.command(name="close")
     def close(
         id: int,
         store: FakeStore = Depends(get_store),
@@ -225,7 +225,7 @@ def test_fastapi_style_default_form() -> None:
         store.close(id)
         return f"closed-{id}"
 
-    r = app.invoke("close 42")
+    r = test_axi.invoke("close 42")
     assert r.exit_code == 0
     assert "closed-42" in r.stdout
 
@@ -239,14 +239,14 @@ def test_nested_dependency_resolution() -> None:
     WHEN the command runs (dep_a also depends on dep_b)
     THEN both receive the same instance (cached per invocation)
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command(name="debug")
+    @test_axi.command(name="debug")
     def debug(helper: Annotated[DebugHelper, Depends(_get_debug)]) -> str:
         """Debug."""
         return str(helper.has_store())
 
-    r = app.invoke("debug")
+    r = test_axi.invoke("debug")
     assert r.exit_code == 0
     assert "True" in r.stdout
 
@@ -260,10 +260,10 @@ def test_same_dep_used_twice_runs_once() -> None:
     WHEN the command runs
     THEN the factory is called exactly once and both params get the same object
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
     _counter_calls[0] = 0
 
-    @app.command(name="two")
+    @test_axi.command(name="two")
     def two(
         s1: FakeStore = Depends(_counter_factory),
         s2: FakeStore = Depends(_counter_factory),
@@ -271,7 +271,7 @@ def test_same_dep_used_twice_runs_once() -> None:
         """Two stores."""
         return f"same={s1 is s2},calls={_counter_calls[0]}"
 
-    r = app.invoke("two")
+    r = test_axi.invoke("two")
     assert r.exit_code == 0
     assert "same=True" in r.stdout
     assert "calls=1" in r.stdout
@@ -283,9 +283,9 @@ def test_use_cache_false_runs_multiple_times() -> None:
     WHEN the command runs
     THEN each param gets a fresh instance
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command(name="fresh")
+    @test_axi.command(name="fresh")
     def fresh(
         s1: FakeStore = Depends(lambda: FakeStore(), use_cache=False),
         s2: FakeStore = Depends(lambda: FakeStore(), use_cache=False),
@@ -293,7 +293,7 @@ def test_use_cache_false_runs_multiple_times() -> None:
         """Fresh stores."""
         return f"same={s1 is s2}"
 
-    r = app.invoke("fresh")
+    r = test_axi.invoke("fresh")
     assert r.exit_code == 0
     assert "same=False" in r.stdout
 
@@ -307,9 +307,9 @@ def test_yield_teardown_on_success() -> None:
     WHEN the command succeeds
     THEN the code after yield runs (teardown happens)
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command(name="teardown_test")
+    @test_axi.command(name="teardown_test")
     def teardown_test(
         db: Annotated[_EventDB, Depends(_event_db_gen)],
     ) -> str:
@@ -317,7 +317,7 @@ def test_yield_teardown_on_success() -> None:
         db.execute("SELECT 1")
         return "ok"
 
-    r = app.invoke("teardown_test")
+    r = test_axi.invoke("teardown_test")
     assert r.exit_code == 0
     assert "ok" in r.stdout
     assert "open" in _events
@@ -330,9 +330,9 @@ def test_yield_teardown_on_axierror() -> None:
     WHEN the command raises an AxiError
     THEN the teardown still runs (code after yield executes)
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command(name="fail_test")
+    @test_axi.command(name="fail_test")
     def fail_test(
         db: Annotated[_EventDB, Depends(_event_db_gen)],
     ) -> str:
@@ -340,7 +340,7 @@ def test_yield_teardown_on_axierror() -> None:
         db.execute("bad")
         raise AxiError("something broke", hint="fix it")
 
-    r = app.invoke("fail_test")
+    r = test_axi.invoke("fail_test")
     assert r.exit_code == 1
     assert "something broke" in r.stdout
     assert "open" in _events
@@ -356,15 +356,15 @@ def test_missing_provider_raises_definition_error() -> None:
     WHEN the command is registered
     THEN it raises DefinitionError naming the fix
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command(name="noproc")
+    @test_axi.command(name="noproc")
     def noproc(db: Annotated[NonExistentType, Depends()]) -> str:
         """No proc."""
         return ""
 
     with pytest.raises(DefinitionError, match="no provider"):
-        app.validate()
+        test_axi.validate()
 
 
 def test_unresolvable_type_without_depends_raises_at_registration() -> None:
@@ -373,14 +373,14 @@ def test_unresolvable_type_without_depends_raises_at_registration() -> None:
     WHEN the command is registered
     THEN it raises DefinitionError suggesting to use Depends(...)
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
     with pytest.raises(
         DefinitionError,
         match="cannot come from the command line",
     ):
 
-        @app.command(name="nocli")
+        @test_axi.command(name="nocli")
         def nocli(obj: NonCliClass) -> str:
             """No cli."""
             return ""
@@ -395,12 +395,12 @@ def test_dependency_override_by_callable() -> None:
     WHEN dependency_overrides replaces it with a fake during invoke
     THEN the fake is used instead
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
     def real_store() -> FakeStore:
         return FakeStore()
 
-    @app.command(name="override_test")
+    @test_axi.command(name="override_test")
     def override_test(
         store: FakeStore = Depends(real_store),
     ) -> str:
@@ -408,9 +408,9 @@ def test_dependency_override_by_callable() -> None:
         return str(store.create(title="real")["id"])
 
     fake = FakeStore()
-    app.dependency_overrides[real_store] = lambda: fake
+    test_axi.dependency_overrides[real_store] = lambda: fake
 
-    r = app.invoke("override_test")
+    r = test_axi.invoke("override_test")
     assert r.exit_code == 0
     assert "1" in r.stdout
 
@@ -421,13 +421,13 @@ def test_dependency_override_by_type() -> None:
     WHEN dependency_overrides keys by the resolved type
     THEN the override is used
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.provide(FakeStore)
+    @test_axi.provide(FakeStore)
     def make_fake() -> FakeStore:
         return FakeStore()
 
-    @app.command(name="type_override")
+    @test_axi.command(name="type_override")
     def type_override(
         store: Annotated[FakeStore, Depends()] = None,  # type: ignore[assignment]
     ) -> str:
@@ -435,9 +435,9 @@ def test_dependency_override_by_type() -> None:
         return str(store.create(title="type")["id"])
 
     fake = FakeStore()
-    app.dependency_overrides[FakeStore] = lambda: fake
+    test_axi.dependency_overrides[FakeStore] = lambda: fake
 
-    r = app.invoke("type_override")
+    r = test_axi.invoke("type_override")
     assert r.exit_code == 0
     assert "1" in r.stdout
 
@@ -451,12 +451,12 @@ def test_documenting_injected_param_does_not_warn() -> None:
     WHEN the app is validated with strict_docs=True
     THEN no warning about undocumented parameters is raised
     """
-    app = AXI("t", strict_docs=True)
+    test_axi = AXI("test-axi", strict_docs=True)
 
     def get_store() -> FakeStore:
         return FakeStore()
 
-    @app.command(name="doc_test")
+    @test_axi.command(name="doc_test")
     def doc_test(
         x: int,
         store: FakeStore = Depends(get_store),
@@ -469,31 +469,31 @@ def test_documenting_injected_param_does_not_warn() -> None:
         """
         return ""
 
-    app.validate()
+    test_axi.validate()
 
 
-# -- 9. Provider by type via app.provide ------------------------------------
+# -- 9. Provider by type via test_axi.provide ------------------------------------
 
 
 def test_app_provide_decorator_syntax() -> None:
     """
-    GIVEN app.provide(Type)(factory) or @app.provide(Type)
+    GIVEN test_axi.provide(Type)(factory) or @test_axi.provide(Type)
     WHEN Depends() resolves by type
     THEN the factory is called
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.provide(FakeStore)
+    @test_axi.provide(FakeStore)
     def prod_store() -> FakeStore:
         return FakeStore()
 
-    @app.command(name="provide_test")
+    @test_axi.command(name="provide_test")
     def provide_test(
         store: Annotated[FakeStore, Depends()] = None,  # type: ignore[assignment]
     ) -> str:
         """Provide test."""
         return str(store.create(title="provided")["id"])
 
-    r = app.invoke("provide_test")
+    r = test_axi.invoke("provide_test")
     assert r.exit_code == 0
     assert "1" in r.stdout

@@ -15,9 +15,9 @@ SRC = str(Path(__file__).resolve().parents[2] / "src")
 
 
 def make_app() -> AXI:
-    app = AXI("t", description="test tool", version="1.2.3")
+    test_axi = AXI("test-axi", description="test tool", version="1.2.3")
 
-    @app.command()
+    @test_axi.command()
     def echo(
         words: list[str],
         upper: bool = False,
@@ -42,12 +42,12 @@ def make_app() -> AXI:
             "n": n,
         }
 
-    @app.command()
+    @test_axi.command()
     def boom() -> dict[str, object]:
         """Always fails."""
         raise RuntimeError("secret internal detail")
 
-    @app.command()
+    @test_axi.command()
     async def later(x: int) -> dict[str, object]:
         """Async command.
 
@@ -56,14 +56,14 @@ def make_app() -> AXI:
         """
         return {"x": x * 2}
 
-    sub = app.group("repo", help="Repository commands")
+    sub = test_axi.group("repo", help="Repository commands")
 
     @sub.command(name="ls")
     def repo_ls() -> list[dict[str, object]]:
         """List repos."""
         return []
 
-    return app
+    return test_axi
 
 
 @pytest.fixture
@@ -166,7 +166,7 @@ def test_no_home_shows_help_and_flags_before_command_are_rejected(
     THEN it prints its help, or exits 2 suggesting --version
     """
     r = run([])
-    assert r.exit_code == 0 and r.stdout.startswith("t - test tool\n")
+    assert r.exit_code == 0 and r.stdout.startswith("test-axi - test tool\n")
     r = run("--verison")
     assert r.exit_code == 2 and "did you mean --version?" in r.stdout
 
@@ -206,9 +206,9 @@ def test_annotated_help_overrides_docstring():
     WHEN the command's help is shown
     THEN the Arg help is used
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command()
+    @test_axi.command()
     def go(a: Annotated[int, Arg(help="From Arg")]) -> dict[str, object]:
         """Go.
 
@@ -217,7 +217,7 @@ def test_annotated_help_overrides_docstring():
         """
         return {}
 
-    assert "<a>  From Arg" in app.invoke("go --help").stdout
+    assert "<a>  From Arg" in test_axi.invoke("go --help").stdout
 
 
 def test_docstring_drift_is_caught():
@@ -226,9 +226,9 @@ def test_docstring_drift_is_caught():
     WHEN the app is first invoked
     THEN a DefinitionError names the stale parameter
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command()
+    @test_axi.command()
     def go(a: int) -> dict[str, object]:
         """Go.
 
@@ -238,7 +238,7 @@ def test_docstring_drift_is_caught():
         return {}
 
     with pytest.raises(DefinitionError, match="'b'"):
-        app.invoke()
+        test_axi.invoke()
 
 
 def test_undocumented_params_warn_or_fail_when_strict():
@@ -248,19 +248,19 @@ def test_undocumented_params_warn_or_fail_when_strict():
     THEN it warns by default, and raises DefinitionError with strict_docs=True
     """
     for strict in (False, True):
-        app = AXI("t", strict_docs=strict)
+        test_axi = AXI("test-axi", strict_docs=strict)
 
-        @app.command()
+        @test_axi.command()
         def go(a: int) -> dict[str, object]:
             """Go."""
             return {}
 
         if strict:
             with pytest.raises(DefinitionError):
-                app.validate()
+                test_axi.validate()
         else:
             with pytest.warns(UserWarning, match="'a' has no help"):
-                app.validate()
+                test_axi.validate()
 
 
 def test_definition_errors():
@@ -270,34 +270,34 @@ def test_definition_errors():
         command name
     THEN registration raises DefinitionError
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
     class M(BaseModel):
         x: int
 
     with pytest.raises(DefinitionError, match="reserved"):
 
-        @app.command()
+        @test_axi.command()
         def b(fields: Annotated[str, Flag()] = "") -> list[M]: ...
 
     with pytest.raises(DefinitionError, match="twice"):
-        app.command(name="c")(lambda: None)
-        app.command(name="c")(lambda: None)
+        test_axi.command(name="c")(lambda: None)
+        test_axi.command(name="c")(lambda: None)
 
 
 def test_run_exits_with_the_command_status():
     """
-    GIVEN the todo-axi example run as a real process
-    WHEN a command fails (viewing a todo that does not exist)
+    GIVEN the sample fixture app run as a real process
+    WHEN a command fails (viewing a task that does not exist)
     THEN the process exits 1 and prints the error on stdout
     """
-    examples = str(Path(__file__).resolve().parents[2] / "examples")
+    tests = str(Path(__file__).resolve().parents[1])
     r = subprocess.run(
-        [sys.executable, "-m", "todo_axi", "view", "99"],
+        [sys.executable, "-m", "sample_app", "view", "99"],
         check=False,
         capture_output=True,
         text=True,
-        env={"PYTHONPATH": f"{SRC}:{examples}/todo_axi/src", "PATH": ""},
+        env={"PYTHONPATH": f"{SRC}:{tests}", "PATH": ""},
     )
     assert r.returncode == 1
-    assert r.stdout.startswith("error: todo 99 not found")
+    assert r.stdout.startswith("error: task 99 not found")

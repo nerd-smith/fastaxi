@@ -14,14 +14,14 @@ from fastaxi.setup.skill import (
 
 
 def make_app(**kw: object) -> AXI:
-    app = AXI("demo-axi", description="Manage demos", **kw)  # pyright: ignore[reportArgumentType]
+    demo_axi = AXI("demo-axi", description="Manage demos", **kw)  # pyright: ignore[reportArgumentType]
 
-    @app.command()
+    @demo_axi.command()
     def ping() -> dict[str, object]:
         """Check the service."""
         return {"ok": True}
 
-    return app
+    return demo_axi
 
 
 def test_generated_skill_has_frontmatter_marker_and_commands() -> None:

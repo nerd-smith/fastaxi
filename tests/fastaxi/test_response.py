@@ -16,9 +16,9 @@ TODOS = [Todo(id=1, title="a"), Todo(id=2, title="b")]
 
 
 def make_app() -> AXI:
-    app = AXI("todo")
+    todo_axi = AXI("todo-axi")
 
-    @app.command(
+    @todo_axi.command(
         name="list",
         next_steps=["{bin} view <id>"],
         empty="nothing to do",
@@ -42,7 +42,7 @@ def make_app() -> AXI:
             )
         return rows[:limit], Response(total=len(rows), summary={"overdue": 1})
 
-    @app.command(name="plain", next_steps=["{bin} view <id>"])
+    @todo_axi.command(name="plain", next_steps=["{bin} view <id>"])
     def plain(limit: int = 1) -> list[Todo]:
         """Plain list.
 
@@ -51,12 +51,12 @@ def make_app() -> AXI:
         """
         return TODOS[:limit]
 
-    @app.home(next_steps=["{bin} list"])
+    @todo_axi.home(next_steps=["{bin} list"])
     def home() -> tuple[dict[str, object], Response]:
         """Home."""
         return {"open": 2}, Response(summary={"closed": 5})
 
-    return app
+    return todo_axi
 
 
 def test_without_a_response_fastaxi_works_out_the_extras() -> None:
@@ -68,7 +68,7 @@ def test_without_a_response_fastaxi_works_out_the_extras() -> None:
     """
     r = make_app().invoke("plain")
     assert r.stdout == "id,title\n1,a\n"
-    assert r.stderr == "count: 1 of 1 total\nhelp[1]: todo view <id>\n"
+    assert r.stderr == "count: 1 of 1 total\nhelp[1]: todo-axi view <id>\n"
 
 
 def test_response_fields_replace_the_defaults() -> None:
@@ -82,7 +82,7 @@ def test_response_fields_replace_the_defaults() -> None:
     r = make_app().invoke("list")
     assert r.stdout == "id,title\n1,a\n"
     assert r.stderr == (
-        "count: 1 of 2 total\noverdue: 1\nhelp[1]: todo view <id>\n"
+        "count: 1 of 2 total\noverdue: 1\nhelp[1]: todo-axi view <id>\n"
     )
 
 
@@ -95,7 +95,7 @@ def test_response_on_an_empty_list() -> None:
     """
     r = make_app().invoke("list --owner nobody")
     assert r.stdout == (
-        "result: nobody has no todos\noverdue: 0\nhelp[1]: todo list\n"
+        "result: nobody has no todos\noverdue: 0\nhelp[1]: todo-axi list\n"
     )
 
 
@@ -110,7 +110,7 @@ def test_response_on_a_single_value_and_the_home_view() -> None:
         make_app()
         .invoke([])
         .stdout.endswith(
-            "open: 2\nclosed: 5\nhelp[1]: todo list\n",
+            "open: 2\nclosed: 5\nhelp[1]: todo-axi list\n",
         )
     )
 
@@ -137,16 +137,16 @@ def test_tools_and_async_commands_use_the_response_too() -> None:
     WHEN it is run from the CLI and as a tool
     THEN both show the Response's empty message
     """
-    app = AXI("svc")
+    test_axi = AXI("test-axi")
 
-    @app.command(empty="no jobs")
+    @test_axi.command(empty="no jobs")
     async def jobs() -> tuple[list[Todo], Response]:
         """Jobs."""
         await asyncio.sleep(0)
         return [], Response(empty="no jobs queued")
 
-    assert app.invoke("jobs").stdout == "result: no jobs queued\n"
-    assert app.tool()("jobs") == "result: no jobs queued"
+    assert test_axi.invoke("jobs").stdout == "result: no jobs queued\n"
+    assert test_axi.tool()("jobs") == "result: no jobs queued"
 
 
 def test_an_ordinary_pair_is_not_mistaken_for_a_response() -> None:
@@ -155,11 +155,13 @@ def test_an_ordinary_pair_is_not_mistaken_for_a_response() -> None:
     WHEN it is run
     THEN the tuple is shown as data
     """
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command()
+    @test_axi.command()
     def pair() -> tuple[int, int]:
         """Pair."""
         return 1, 2
 
-    assert app.invoke("pair").stdout == "count: 2 of 2 total\nitems[2]: 1,2\n"
+    assert (
+        test_axi.invoke("pair").stdout == "count: 2 of 2 total\nitems[2]: 1,2\n"
+    )

@@ -4,9 +4,9 @@ from fastaxi import AXI
 
 
 def make_app() -> AXI:
-    app = AXI("t")
+    test_axi = AXI("test-axi")
 
-    @app.command()
+    @test_axi.command()
     def go(
         todo_id: int,
         max_rows: int = 5,
@@ -23,7 +23,7 @@ def make_app() -> AXI:
         """
         return {"todo_id": todo_id, "max_rows": max_rows, "dry_run": dry_run}
 
-    return app
+    return test_axi
 
 
 def test_snake_case_names_become_kebab_case_on_the_command_line() -> None:
@@ -34,7 +34,7 @@ def test_snake_case_names_become_kebab_case_on_the_command_line() -> None:
         kebab-case, such as --max-rows <max-rows> and <todo-id>
     """
     help_text = make_app().invoke("go --help").stdout
-    assert "usage: t go <todo-id> [flags]\n" in help_text
+    assert "usage: test-axi go <todo-id> [flags]\n" in help_text
     assert "  <todo-id>  Todo.\n" in help_text
     assert "  --max-rows <max-rows>        Rows (default: 5)\n" in help_text
     assert "  --dry-run                    Dry run\n" in help_text

@@ -45,7 +45,7 @@ from `python -m`.
 ## Custom skill text
 
 ```python
-app = AXI(
+todo_axi = AXI(
     "todo-axi",
     description="Track todos",
     skill=Path(__file__).parent / "SKILL.md",  # or a string

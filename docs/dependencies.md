@@ -10,14 +10,14 @@ Use ``Depends()`` to mark parameters whose values come from factory functions ra
 from typing import Annotated
 from fastaxi import AXI, Depends
 
-app = AXI("my-tool")
+todo_axi = AXI("todo_axi")
 
 
 def get_db() -> Db:
     return Db.connect()
 
 
-@app.command(name="search")
+@todo_axi.command(name="search")
 def search(query: str, db: Annotated[Db, Depends(get_db)]) -> list[Result]:
     """Search records."""
     return db.query(query)
@@ -34,7 +34,7 @@ def get_config() -> Config:
     return Config.from_env()
 
 
-@app.command()
+@todo_axi.command()
 def deploy(config: Annotated[Config, Depends(get_config)]) -> dict:
     """Deploy the project."""
     ...
@@ -47,7 +47,7 @@ def make_cache() -> Cache:
     return Cache(ttl=300)
 
 
-@app.command()
+@todo_axi.command()
 def prefetch(key: str, cache: Cache = Depends(make_cache)) -> None:
     """Pre-fetch data."""
     ...
@@ -55,17 +55,17 @@ def prefetch(key: str, cache: Cache = Depends(make_cache)) -> None:
 
 The parameter type hint and default both provide enough information — you don't need ``Annotated``.
 
-### 3. Resolve by type via ``app.provide()``
+### 3. Resolve by type via ``todo_axi.provide()``
 
 Register a provider once for the whole app:
 
 ```python
-@app.provide(Db)
+@todo_axi.provide(Db)
 def prod_db() -> Db:
     return Db.connect(host="primary", port=5432)
 
 
-@app.command()
+@todo_axi.command()
 def migrate(sql: str, db: Annotated[Db, Depends()] = None) -> dict:
     """Run a migration. Resolves ``Db`` from providers."""
     ...
@@ -78,7 +78,7 @@ When ``Depends()`` has no callable argument, fastaxi looks up the parameter's ty
 By default each factory runs **once per invocation** regardless of how many parameters request it:
 
 ```python
-@app.command()
+@todo_axi.command()
 def process(
     reader: Stream = Depends(build_reader),
     writer: Stream = Depends(build_reader),  # same factory → same instance
@@ -94,7 +94,7 @@ def make_session() -> Session:
     return Session()
 
 
-@app.command()
+@todo_axi.command()
 def run_two(s1: Session = Depends(make_session, use_cache=False)) -> None:
     """Fresh session per param."""
     ...
@@ -114,7 +114,7 @@ def get_db():
         db.close()
 
 
-@app.command()
+@todo_axi.command()
 def query(db: Annotated[Db, Depends(get_db)]) -> list[Row]:
     """Query with automatic cleanup."""
     return db.fetch()
@@ -140,17 +140,17 @@ store: Store = Depends(real_store)
 
 # In tests:
 fake = FakeStore()
-app.dependency_overrides[real_store] = lambda: fake
+todo_axi.dependency_overrides[real_store] = lambda: fake
 ```
 
 Override keys are lookup by **callable identity** first, then by **type**:
 
 ```python
 # By callable
-app.dependency_overrides[real_store] = lambda: fake
+todo_axi.dependency_overrides[real_store] = lambda: fake
 
 # By type
-app.dependency_overrides[Store] = lambda: fake
+todo_axi.dependency_overrides[Store] = lambda: fake
 ```
 
 ## Validation
@@ -158,8 +158,8 @@ app.dependency_overrides[Store] = lambda: fake
 fastaxi checks providers at validation time. A missing provider raises ``DefinitionError`` before the tool runs:
 
 ```
-$ my-tool search hello
-error: "db": no provider for Db; use Depends(getter) or app.provide(Db)
+$ todo_axi search hello
+error: "db": no provider for Db; use Depends(getter) or todo_axi.provide(Db)
 exit: 1
 ```
 

@@ -175,12 +175,12 @@ def Depends(
         from typing import Annotated
         from fastaxi import AXI, Depends
 
-        app = AXI("my-tool")
+        todo_axi = AXI("todo-axi")
 
         def get_db() -> Db:         # heavy work here
             return Db.connect()
 
-        @app.command(name="search")
+        @todo_axi.command(name="search")
         def search(query: str, db: Annotated[Db, Depends(get_db)]) -> list[Result]:
             "Search with pre-wired database."
             return db.query(query)

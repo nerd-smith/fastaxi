@@ -69,8 +69,10 @@ uv run --group docs zensical build --strict
 
 - **Layout**: package code lives in `src/fastaxi/`; `tests/` mirrors `src/`, so
   the tests for `src/fastaxi/setup/skill.py` are in
-  `tests/fastaxi/setup/test_skill.py`. End-to-end tests of the example app live
-  in `examples/todo_axi/tests/`.
+  `tests/fastaxi/setup/test_skill.py`. The unit tests build their sample AXI
+  from `tests/sample_app.py` (shared through `tests/conftest.py`), never from
+  `examples/`. End-to-end tests of the example app live in
+  `examples/todo_axi/tests/`.
 - **Docstrings**: every public class, function and method needs one; `ruff
   check` enforces it. Use Google style — they feed both the API reference and
   the CLI `--help` output. Each test's docstring describes it as GIVEN / WHEN /

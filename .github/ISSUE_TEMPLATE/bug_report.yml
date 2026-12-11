@@ -34,9 +34,9 @@ body:
         ```python
         from fastaxi import AXI
 
-        app = AXI("demo")
+        todo_axi = AXI("todo-axi")
 
-        @app.command(name="hello")
+        @todo_axi.command(name="hello")
         def hello() -> str:
             return "world"
 

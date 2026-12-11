@@ -8,7 +8,7 @@ from fastaxi import AxiError
 from pydantic import ValidationError
 
 from todo_axi import store
-from todo_axi.cli import add, app, close, home, list_todos, view
+from todo_axi.cli import add, close, home, list_todos, todo_axi, view
 from todo_axi.models import NewTodo, Status
 
 EXAMPLE_ROOT = Path(__file__).resolve().parent.parent
@@ -157,7 +157,7 @@ def test_docstrings_match_the_signatures() -> None:
     WHEN their docstrings are checked against their signatures
     THEN nothing has drifted and no parameter is undocumented
     """
-    assert app.check() == ([], [])
+    assert todo_axi.check() == ([], [])
 
 
 def test_example_skill_is_up_to_date() -> None:
@@ -166,7 +166,9 @@ def test_example_skill_is_up_to_date() -> None:
     WHEN the example's skill is rendered
     THEN it matches the committed file
     """
-    assert (EXAMPLE_ROOT / "SKILL.md").read_text("utf-8") == app.render_skill()
+    assert (EXAMPLE_ROOT / "SKILL.md").read_text(
+        "utf-8",
+    ) == todo_axi.render_skill()
 
 
 def test_skill_render() -> None:
@@ -175,6 +177,6 @@ def test_skill_render() -> None:
     WHEN its skill is rendered
     THEN it has generated frontmatter and a section for list, but none for setup
     """
-    text = app.render_skill()
+    text = todo_axi.render_skill()
     assert text.startswith('---\nname: todo-axi\ndescription: "Track todos')
     assert "### todo-axi list\n" in text and "### todo-axi setup" not in text

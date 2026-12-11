@@ -8,7 +8,7 @@ from fastaxi import AXI, AxiError, Depends, Flag, Response
 from . import store
 from .models import CloseResult, NewTodo, Status, Todo, TodoDetail
 
-app = AXI(
+todo_axi = AXI(
     "todo-axi",
     description="Track todos for the current project",
     version="0.1.0",
@@ -24,7 +24,7 @@ def get_today() -> date:
     return date.today()
 
 
-@app.home(next_steps=["{bin} view <id>", "{bin} add --title <title>"])
+@todo_axi.home(next_steps=["{bin} view <id>", "{bin} add --title <title>"])
 def home(
     today: Annotated[date, Depends(get_today)],
 ) -> tuple[list[Todo], Response]:
@@ -37,7 +37,7 @@ def home(
     )
 
 
-@app.command(name="list", next_steps=["{bin} view <id>"])
+@todo_axi.command(name="list", next_steps=["{bin} view <id>"])
 def list_todos(
     status: Status = Status.open,
     assignee: Annotated[
@@ -65,7 +65,7 @@ def list_todos(
     )
 
 
-@app.command()
+@todo_axi.command()
 def view(id: int) -> TodoDetail:
     """Show one todo with its body and comments.
 
@@ -82,7 +82,7 @@ def view(id: int) -> TodoDetail:
     return todo
 
 
-@app.command()
+@todo_axi.command()
 def add(todo: NewTodo) -> TodoDetail:
     """Create a todo.
 
@@ -92,7 +92,7 @@ def add(todo: NewTodo) -> TodoDetail:
     return store.create(todo)
 
 
-@app.command()
+@todo_axi.command()
 def close(id: int) -> CloseResult:
     """Mark a todo done. Safe to repeat.
 
