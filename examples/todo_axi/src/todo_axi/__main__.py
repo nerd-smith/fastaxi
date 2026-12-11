@@ -1,8 +1,9 @@
-from todo_axi.cli import app
+from todo_axi.cli import todo_axi
 
 
 def main() -> None:
-    app.run()
+    """Entry point for the ``todo-axi`` console script."""
+    todo_axi.run()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 import io
 import os
@@ -14,22 +15,22 @@ from pathlib import Path
 from typing import (
     IO,
     Any,
-    Literal,
     NoReturn,
-    TypeAlias,
     TypeVar,
+    cast,
     get_type_hints,
     overload,
 )
 
+from .depend import Scope
 from .errors import AxiError, DefinitionError, UsageError, did_you_mean
 from .help import command_help, display_bin, group_help, parse_docstring
 from .output import FORMATS, MAX_DEFAULT_FIELDS, OutputPlan, build_plan
-from .params import ParamSpec, build_params
-from .parsing import ControlSet, parse_argv
+from .params import DepSpec, ParamSpec, build_params
+from .parsing import DEFAULT_PAGE_SIZE, Controls, ControlSet, parse_argv
 from .rendering import Rendered, encode, render
 from .response import Extras, data_annotation, split_result
-from .tools import build_tools
+from .tools import build_tool
 
 VERSION_FLAGS = ("--version", "-v", "-V")
 
@@ -38,15 +39,17 @@ CommandFn = TypeVar("CommandFn", bound=Callable[..., Any])
 
 @dataclass
 class Result:
-    """What ``AXI.invoke`` captured from one run."""
+    """What ``AXI.invoke`` captured from one run.
+
+    Attributes:
+        stdout: Everything the run wrote to standard output.
+        stderr: Everything the run wrote to standard error.
+        exit_code: The exit code the run returned.
+    """
 
     stdout: str
     stderr: str
     exit_code: int
-
-
-Invoke: TypeAlias = Callable[..., Result]
-"""The type of ``AXI.invoke``; use it to annotate pytest fixtures."""
 
 
 class Command:
@@ -68,11 +71,38 @@ class Command:
         response_format: str | None = None,
         default_fields: Sequence[str] | None = None,
         max_default_fields: int = MAX_DEFAULT_FIELDS,
-        items_key: str | None = None,
         next_steps: Sequence[str] | None = None,
         empty: str | None = None,
+        paginate: bool = False,
         is_home: bool = False,
     ) -> None:
+        """Build a command from *fn* and validate its definition.
+
+        Args:
+            fn: The function to call when the command runs.
+            name: The command name as typed after the app name; ``""`` for
+                the home view.
+            parent: The group the command is registered on.
+            help: One-line summary, overriding the docstring.
+            examples: Example invocations shown in ``--help``.
+            response_format: Output format for this command; defaults to the
+                app-wide format.
+            default_fields: Fields ``--fields`` shows when not requested;
+                inferred from the record type when omitted.
+            max_default_fields: Cap on how many fields are shown by default.
+            next_steps: Follow-up commands suggested with the output;
+                ``{bin}`` becomes the tool name.
+            empty: Message shown when the command returns an empty list.
+            paginate: Whether the command offers ``--limit`` and ``--offset``.
+                The framework pages the returned list and suggests the next
+                page, unless the function declares ``limit`` and ``offset``
+                parameters itself, in which case it pages them.
+            is_home: Whether this is the home view, run with no arguments.
+
+        Raises:
+            DefinitionError: If the return type cannot be resolved, or a
+                parameter claims a flag fastaxi reserves.
+        """
         self.fn = fn
         self.name = name
         self.parent = parent
@@ -81,7 +111,9 @@ class Command:
         self.next_steps = list(next_steps or [])
         self.empty = empty
         where = self.where
-        self.params: list[ParamSpec] = build_params(fn, where)
+        self.params: list[ParamSpec]
+        self.dependencies: list[DepSpec]
+        self.params, self.dependencies = build_params(fn, where)
         try:
             return_type = get_type_hints(fn, include_extras=True).get(
                 "return",
@@ -101,13 +133,22 @@ class Command:
             app_format=root.response_format,
             default_fields=list(default_fields) if default_fields else None,
             max_default_fields=max_default_fields,
-            items_key=items_key,
             is_home=is_home,
         )
+        declared = {"limit", "offset"} & {spec.name for spec in self.params}
+        if paginate and declared and declared != {"limit", "offset"}:
+            raise DefinitionError(
+                f"{where}: paginate=True needs both 'limit' and 'offset' "
+                "parameters, or neither",
+            )
+        # A command that declares both parameters pages them itself; the
+        # framework only reserves the flags when the command does not.
+        self.pages_itself = paginate and declared == {"limit", "offset"}
         self.controls = ControlSet(
             fields=self.plan.supports_fields,
             format=root.format_flag and self.plan.csv_ok and not is_home,
             full=bool(self.plan.truncate),
+            paginate=paginate and not self.pages_itself,
         )
         taken = {spec.flag for spec in self.params} | {
             alias for spec in self.params for alias in spec.aliases
@@ -120,30 +161,51 @@ class Command:
 
     @property
     def full_name(self) -> str:
-        """How it is typed, with the app name: ``"todo-axi list"``."""
+        """How it is typed, with the app name.
+
+        Returns:
+            The command as typed on the command line, e.g. ``"todo-axi list"``.
+        """
         return " ".join(
             part for part in (self.parent.full_name, self.name) if part
         )
 
     @property
     def path(self) -> str:
-        """How it is typed after the app name: ``"list"``, ``"repo ls"``; ``""``
-        for the home view."""
+        """How it is typed after the app name.
+
+        Returns:
+            The path without the app name, e.g. ``"list"`` or ``"repo ls"``;
+            ``""`` for the home view.
+        """
         return " ".join(part for part in (self.parent.path, self.name) if part)
 
     @property
     def where(self) -> str:
-        """How definition errors name this command."""
+        """How definition errors name this command.
+
+        Returns:
+            A label for error messages, e.g. ``"command 'todo-axi list'"`` or
+            ``"home view"``.
+        """
         return f"command {self.full_name!r}" if self.name else "home view"
 
     @property
     def summary(self) -> str:
-        """One-line description: ``help=`` if given, else the docstring
-        summary."""
+        """One-line description of the command.
+
+        Returns:
+            ``help=`` if given, else the summary line of the function's
+            docstring.
+        """
         return self.help or parse_docstring(self.fn).summary
 
     def usage(self) -> str:
-        """The ``usage:`` line, e.g. ``todo-axi view <id> [flags]``."""
+        """Build the ``usage:`` line for help output.
+
+        Returns:
+            The usage string, e.g. ``"todo-axi view <id> [flags]"``.
+        """
         parts = [self.full_name]
         for spec in self.params:
             if spec.kind == "arg":
@@ -164,13 +226,27 @@ class Command:
     # -- running (shared by the CLI and by tools) --------------------------
 
     def _new_extras(self) -> Extras:
-        """The decorator's static extras, which the command can add to while it runs."""
+        """Build the static extras for a new run.
+
+        Returns:
+            An ``Extras`` seeded with the decorator's ``next_steps`` and
+            ``empty``, which the command can add to while it runs.
+        """
         return Extras(
             default_next_steps=list(self.next_steps),
             empty=self.empty,
         )
 
     def _finish_extras(self, extras: Extras) -> Extras:
+        """Fill in ``{bin}`` placeholders in a finished set of extras.
+
+        Args:
+            extras: The extras collected during the run.
+
+        Returns:
+            The same ``Extras`` with every ``{bin}`` replaced by the tool
+            name.
+        """
         fill = self.parent.root.fill_bin
         extras.next_steps = [fill(step) for step in extras.next_steps]
         extras.default_next_steps = [
@@ -181,21 +257,73 @@ class Command:
         return extras
 
     def invoke(self, values: dict[str, Any]) -> tuple[Any, Extras]:
-        """Call the command. Returns its data and the extras to show with it."""
+        """Call the command synchronously.
+
+        Args:
+            values: Parsed parameter values to pass to the command function.
+
+        Returns:
+            The command's data and its extras (next steps, empty message,
+            totals, summaries).
+        """
+        if self.dependencies:
+            return asyncio.run(self._arun(values))
         result = self.fn(**values)
         if inspect.iscoroutine(result):
             result = asyncio.run(result)
         return self._split(result)
 
     async def ainvoke(self, values: dict[str, Any]) -> tuple[Any, Extras]:
-        """``invoke`` for callers already inside an event loop."""
+        """Call the command for callers already inside an event loop.
+
+        Args:
+            values: Parsed parameter values to pass to the command function.
+
+        Returns:
+            The command's data and its extras.
+        """
+        if self.dependencies:
+            return await self._arun(values)
         result = self.fn(**values)
         if inspect.iscoroutine(result):
             result = await result
         return self._split(result)
 
+    async def _arun(
+        self,
+        values: dict[str, Any],
+    ) -> tuple[Any, Extras]:
+        """Resolve dependencies, call the command, and tear down.
+
+        Args:
+            values: Parsed parameter values to pass to the command function.
+
+        Returns:
+            The command's data and its extras.
+        """
+        stack: contextlib.AsyncExitStack = contextlib.AsyncExitStack()
+        scope = Scope(self.parent.root, stack)
+        try:
+            dep_values = await scope.aresolve(self.dependencies)
+            all_values = {**values, **dep_values}
+            result = self.fn(**all_values)
+            if inspect.iscoroutine(result):
+                data = await result
+                return self._split(data)
+            return self._split(result)
+        finally:
+            await stack.aclose()
+
     def _split(self, result: object) -> tuple[Any, Extras]:
-        """Separate the data from an optional ``Response`` and merge the extras."""
+        """Separate the data from an optional ``Response`` and merge extras.
+
+        Args:
+            result: Whatever the command function returned; may be plain
+                data or ``(data, Response)``.
+
+        Returns:
+            The data and the merged extras.
+        """
         data, response = split_result(result)
         extras = self._new_extras()
         if response is not None:
@@ -212,7 +340,20 @@ class Command:
         full: bool,
         full_command: str,
     ) -> Rendered:
-        """Render a result from ``invoke``; ``output_format`` defaults to the command's planned format."""
+        """Render a result from ``invoke`` into output text.
+
+        Args:
+            result: The data returned by the command.
+            extras: The extras merged during the run.
+            output_format: Format to render in; defaults to the command's
+                planned format.
+            fields: Fields to include, or ``None`` for the plan's defaults.
+            full: Whether to skip truncation.
+            full_command: The command to suggest for untruncated output.
+
+        Returns:
+            The rendered stdout and stderr text.
+        """
         return render(
             result,
             self.plan,
@@ -233,6 +374,13 @@ class Group:
         parent: Group | None,
         help: str | None = None,
     ) -> None:
+        """Create a group.
+
+        Args:
+            name: The name as typed, e.g. ``"repo"``.
+            parent: The enclosing group, or ``None`` for the app itself.
+            help: One-line description for ``--help`` listings.
+        """
         self.name = name
         self.parent = parent
         self.help = help
@@ -240,7 +388,11 @@ class Group:
 
     @property
     def root(self) -> AXI:
-        """The ``AXI`` this group belongs to."""
+        """The ``AXI`` this group belongs to.
+
+        Returns:
+            The top-level ``AXI`` app reached by walking up the parents.
+        """
         node = self
         while node.parent is not None:
             node = node.parent
@@ -249,24 +401,47 @@ class Group:
 
     @property
     def full_name(self) -> str:
-        """How it is typed, with the app name: ``"todo-axi repo"``."""
+        """How the group is typed, with the app name.
+
+        Returns:
+            The group as typed on the command line, e.g. ``"todo-axi repo"``.
+        """
         if self.parent is None:
             return self.name
         return f"{self.parent.full_name} {self.name}"
 
     @property
     def path(self) -> str:
-        """How it is typed after the app name; ``""`` for the app itself."""
+        """How the group is typed after the app name.
+
+        Returns:
+            The path without the app name, e.g. ``"repo"``; ``""`` for the
+            app itself.
+        """
         if self.parent is None:
             return ""
         return " ".join(part for part in (self.parent.path, self.name) if part)
 
     @property
     def summary(self) -> str:
-        """One-line description for ``--help`` listings."""
+        """One-line description for ``--help`` listings.
+
+        Returns:
+            The ``help=`` text, or ``""`` if none was given.
+        """
         return self.help or ""
 
     def _add(self, name: str, child: Command | Group) -> None:
+        """Register a child under this group.
+
+        Args:
+            name: The child's name as typed.
+            child: The ``Command`` or ``Group`` to register.
+
+        Raises:
+            DefinitionError: If the name is empty, starts with ``-``, contains
+                a space, or is already defined.
+        """
         if not name or name.startswith("-") or " " in name:
             raise DefinitionError(f"invalid command name {name!r}")
         if name in self.children:
@@ -276,12 +451,24 @@ class Group:
         self.children[name] = child
 
     def all_children(self) -> dict[str, Command | Group]:
-        """Children as users see them (the root adds built-in commands)."""
+        """Children as users see them.
+
+        Returns:
+            The registered commands and subgroups; the root app adds its
+            built-in commands.
+        """
         return self.children
 
     def group(self, name: str, *, help: str | None = None) -> Group:
-        """Add a subgroup and return it; register commands on it with
-        ``.command``."""
+        """Add a subgroup and return it.
+
+        Args:
+            name: The group's name as typed.
+            help: One-line description for ``--help`` listings.
+
+        Returns:
+            The new subgroup; register commands on it with ``.command``.
+        """
         subgroup = Group(name, self, help)
         self._add(name, subgroup)
         return subgroup
@@ -298,19 +485,53 @@ class Group:
         response_format: str | None = None,
         default_fields: Sequence[str] | None = None,
         max_default_fields: int = MAX_DEFAULT_FIELDS,
-        items_key: str | None = None,
         next_steps: Sequence[str] | None = None,
         empty: str | None = None,
+        paginate: bool = False,
     ) -> Callable[[CommandFn], CommandFn]: ...
 
-    def command(self, name: Any = None, **options: Any) -> Any:
-        """Register a command. Usable as ``@app.command`` or
+    def command(
+        self,
+        name: Any = None,
+        *,
+        help: str | None = None,
+        examples: Sequence[str] | None = None,
+        response_format: str | None = None,
+        default_fields: Sequence[str] | None = None,
+        max_default_fields: int = MAX_DEFAULT_FIELDS,
+        next_steps: Sequence[str] | None = None,
+        empty: str | None = None,
+        paginate: bool = False,
+    ) -> Any:
+        """Register a command.
+
+        Usable bare as ``@app.command`` or with options as
         ``@app.command(...)``.
 
-        ``next_steps`` are suggested follow-up commands shown with the output
-        (``{bin}`` becomes the tool name); ``empty`` is the message shown when
-        the command returns an empty list. A command can replace both, and set
-        a total and summary, by returning ``data, Response(...)``.
+        Args:
+            name: The command name as typed; defaults to the function name
+                with underscores replaced by hyphens.
+            help: One-line summary, overriding the docstring.
+            examples: Example invocations shown in ``--help``.
+            response_format: Output format for this command; defaults to the
+                app-wide format.
+            default_fields: Fields ``--fields`` shows when not requested.
+            max_default_fields: Cap on how many fields are shown by default.
+            next_steps: Follow-up commands suggested with the output;
+                ``{bin}`` becomes the tool name.
+            empty: Message shown when the command returns an empty list.
+            paginate: Whether the command offers ``--limit`` and ``--offset``.
+                The framework pages the returned list and suggests the next
+                page, unless the function declares ``limit`` and ``offset``
+                parameters itself, in which case it pages them.
+
+        Returns:
+            The decorated function unchanged. A command can replace
+            ``next_steps`` and ``empty``, and set a total and summary, by
+            returning ``data, Response(...)``.
+
+        Raises:
+            DefinitionError: If the name is invalid or already defined.
         """
         if callable(name):
             fn = name
@@ -322,7 +543,22 @@ class Group:
 
         def decorator(fn: CommandFn) -> CommandFn:
             cmd_name = name or fn.__name__.replace("_", "-")
-            self._add(cmd_name, Command(fn, cmd_name, self, **options))
+            self._add(
+                cmd_name,
+                Command(
+                    fn,
+                    cmd_name,
+                    self,
+                    help=help,
+                    examples=examples,
+                    response_format=response_format,
+                    default_fields=default_fields,
+                    max_default_fields=max_default_fields,
+                    next_steps=next_steps,
+                    empty=empty,
+                    paginate=paginate,
+                ),
+            )
             return fn
 
         return decorator
@@ -355,6 +591,34 @@ class AXI(Group):
         skill: str | Path | None = None,
         skill_description: str | None = None,
     ) -> None:
+        """Create an app.
+
+        Args:
+            name: The tool name as typed on the command line.
+            description: One-line description shown in help and the skill.
+            version: Version to report for ``--version``; defaults to the
+                installed version of ``dist``.
+            dist: The installed distribution to read the version from;
+                defaults to ``name``.
+            response_format: App-wide output format ("toon" or "csv") that
+                commands without their own format use.
+            format_flag: Whether to offer the ``--format`` flag.
+            strict_docs: Whether a parameter with no help text (neither
+                ``Info(help=...)`` nor an ``Args:`` entry) makes
+                ``validate()`` fail with ``DefinitionError`` instead of
+                only warning.
+            builtins: Whether the app also gets the built-in ``setup``
+                group (hooks, skill, status, uninstall) for connecting
+                coding agents; a ``setup`` you register yourself takes
+                precedence.
+            skill: Replacement Agent Skill text (a string or a ``Path``);
+                ``{bin}``, ``{usage}`` and ``{commands}`` in it are filled
+                in. See ``fastaxi.setup.skill``.
+            skill_description: Override just the skill's description.
+
+        Raises:
+            DefinitionError: If ``response_format`` is not a known format.
+        """
         super().__init__(name, None)
         if response_format is not None and response_format not in FORMATS:
             raise DefinitionError(
@@ -373,6 +637,34 @@ class AXI(Group):
         self._builtins: dict[str, Command | Group] | None = None
         self._prog: str = ""
         self._validated = False
+        self._providers: dict[type, Callable[..., Any]] = {}
+        self.dependency_overrides: dict[Any, Callable[..., Any]] = {}
+
+    def provide(
+        self,
+        key: type,
+        factory: Callable[..., Any] | None = None,
+    ) -> Callable[..., Any]:
+        """Register a provider keyed by *key* (the resolved annotation).
+
+        Args:
+            key: The type ``Depends()`` should resolve to.
+            factory: The callable that produces the value; omit it to use
+                this method as a decorator.
+
+        Returns:
+            The factory when given directly, else a decorator, so that
+            ``Depends()`` can resolve by type without an explicit callable.
+        """
+        if factory is not None:
+            self._providers[key] = factory
+            return factory
+
+        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            self._providers[key] = fn
+            return fn
+
+        return decorator
 
     # -- registration -----------------------------------------------------
 
@@ -386,20 +678,52 @@ class AXI(Group):
         empty: str | None = None,
         default_fields: Sequence[str] | None = None,
         max_default_fields: int = MAX_DEFAULT_FIELDS,
-        items_key: str | None = None,
     ) -> Callable[[CommandFn], CommandFn]: ...
 
-    def home(self, fn: Any = None, **options: Any) -> Any:
+    def home(
+        self,
+        fn: Any = None,
+        *,
+        next_steps: Sequence[str] | None = None,
+        empty: str | None = None,
+        default_fields: Sequence[str] | None = None,
+        max_default_fields: int = MAX_DEFAULT_FIELDS,
+    ) -> Any:
         """Register the content-first view shown when the tool runs with no
         arguments.
 
-        Usable as ``@app.home`` or ``@app.home(next_steps=[...])``.
+        Usable bare as ``@app.home`` or with options as
+        ``@app.home(next_steps=[...])``.
+
+        Args:
+            fn: The function to call for the home view.
+            next_steps: Follow-up commands suggested with the output;
+                ``{bin}`` becomes the tool name.
+            empty: Message shown when the command returns an empty list.
+            default_fields: Fields ``--fields`` shows when not requested.
+            max_default_fields: Cap on how many fields are shown by default.
+
+        Returns:
+            The decorated function unchanged.
+
+        Raises:
+            DefinitionError: If the home view is defined twice, or any of its
+                parameters lack defaults.
         """
 
         def register(fn: CommandFn) -> CommandFn:
             if self.home_command is not None:
                 raise DefinitionError("home view is defined twice")
-            cmd = Command(fn, "", self, is_home=True, **options)
+            cmd = Command(
+                fn,
+                "",
+                self,
+                is_home=True,
+                next_steps=next_steps,
+                empty=empty,
+                default_fields=default_fields,
+                max_default_fields=max_default_fields,
+            )
             if any(spec.required for spec in cmd.params):
                 raise DefinitionError(
                     "home view: parameters must all have defaults",
@@ -410,8 +734,12 @@ class AXI(Group):
         return register(fn) if callable(fn) else register
 
     def all_children(self) -> dict[str, Command | Group]:
-        """Children as users see them: the app's commands plus the built-ins
-        (``setup``) it does not override."""
+        """Children as users see them.
+
+        Returns:
+            The app's commands plus the built-ins (``setup``) it does not
+            override.
+        """
         if not self.builtins:
             return self.children
         if self._builtins is None:
@@ -429,7 +757,13 @@ class AXI(Group):
 
     def commands(self, *, builtins: bool = True) -> list[Command]:
         """Every command in ``--help`` order, home view first.
-        ``builtins=False`` leaves out ``setup``."""
+
+        Args:
+            builtins: Whether to include the built-in ``setup`` commands.
+
+        Returns:
+            All commands, home view first when defined.
+        """
 
         def walk(group: Group) -> Iterator[Command]:
             for child in (
@@ -445,55 +779,58 @@ class AXI(Group):
         )
 
     def fill_bin(self, text: str) -> str:
-        """Replace ``{bin}`` with the tool name."""
+        """Replace ``{bin}`` placeholders with the tool name.
+
+        Args:
+            text: The text to fill in.
+
+        Returns:
+            The text with every ``{bin}`` replaced by the tool name.
+        """
         return text.replace("{bin}", self.name)
 
     def render_skill(self) -> str:
-        """This tool's Agent Skill (``SKILL.md``) text, generated from its
-        help."""
+        """Render this tool's Agent Skill.
+
+        Returns:
+            The ``SKILL.md`` text, generated from the tool's help.
+        """
         from .setup.skill import render_skill
 
         return render_skill(self)
 
-    def tools(
-        self,
-        *,
-        prefix: str | None = None,
-        include: Sequence[str] | None = None,
-        exclude: Sequence[str] | None = None,
-        home: bool = True,
-        errors: Literal["return", "raise"] = "return",
-    ) -> list[Callable[..., Any]]:
-        """Each command as a plain function, ready to hand to an agent
+    def tool(self) -> Callable[[str], str]:
+        """This tool's CLI as one plain function, ready to hand to an agent
         framework.
 
-        Tools are named ``<prefix>_<command>`` (prefix defaults to the app
-        name).  ``include``/``exclude`` take command paths such as ``"list"`` or
-        ``"repo ls"``; ``home=False`` leaves out the home view. Tools return the
-        CLI's text output; errors come back as text unless ``errors="raise"``.
-        See ``fastaxi.tools``.
+        The function takes the command line as a single string — the same
+        arguments, flags and errors a shell would pass — and returns the CLI's
+        text output. An empty string runs the app's overview.
+
+        Returns:
+            One callable named after the app; see ``fastaxi.tools``.
         """
-        return build_tools(
-            self,
-            prefix=prefix,
-            include=list(include) if include else None,
-            exclude=list(exclude) if exclude else None,
-            home=home,
-            errors=errors,
-        )
+        return build_tool(self)
 
     def check(self) -> tuple[list[str], list[str]]:
-        """Check docstrings against signatures. Returns ``(errors, warnings)``."""
+        """Check docstrings against signatures.
+
+        Returns:
+            ``(errors, warnings)``: errors are docstring drift or missing
+            dependency providers; warnings are undocumented parameters.
+        """
         errors: list[str] = []
         warns: list[str] = []
         for cmd in self.commands():
             where = cmd.where
             docstring = parse_docstring(cmd.fn)
-            names = {spec.name for spec in cmd.params if spec.owner is None} | {
-                spec.owner for spec in cmd.params if spec.owner
-            }
+            all_names = (
+                {spec.name for spec in cmd.params if spec.owner is None}
+                | {spec.owner for spec in cmd.params if spec.owner}
+                | {dep.name for dep in cmd.dependencies}
+            )
             for documented in docstring.params:
-                if documented not in names:
+                if documented not in all_names:
                     errors.append(
                         f"{where}: docstring documents {documented!r}, which is not a parameter",
                     )
@@ -506,6 +843,25 @@ class AXI(Group):
                     warns.append(
                         f"{where}: parameter {spec.name!r} has no help text",
                     )
+        # Validate that injected parameters have resolvable providers.
+        for cmd in self.commands():
+            if cmd.dependencies:
+                for dep in cmd.dependencies:
+                    dep_fn = dep.injection.dependency
+                    if dep_fn and dep_fn in self.dependency_overrides:
+                        continue  # override will be applied at runtime
+                    if dep_fn:
+                        continue  # explicit callable provided
+                    if dep.annotation in self._providers:
+                        continue  # type-based provider exists
+                    if dep.annotation in self.dependency_overrides:
+                        continue  # type-based override exists
+                    errors.append(
+                        f"{cmd.where}: {dep.name!r}: no provider for "
+                        f"{dep.annotation.__name__}; use Depends(getter) or "
+                        f"app.provide({dep.annotation.__name__})",
+                    )
+
         if self.skill is not None:
             from .setup.skill import render_skill
 
@@ -516,7 +872,12 @@ class AXI(Group):
         return errors, warns
 
     def validate(self) -> None:
-        """Raise ``DefinitionError`` for docstring drift; warn about undocumented parameters."""
+        """Validate the app's definitions.
+
+        Raises:
+            DefinitionError: For docstring drift; with ``strict_docs``, also
+                for undocumented parameters.
+        """
         errors, warns = self.check()
         if self.strict_docs:
             errors, warns = errors + warns, []
@@ -528,7 +889,12 @@ class AXI(Group):
     # -- running ----------------------------------------------------------
 
     def get_version(self) -> str:
-        """``version=`` if given, else the installed version of ``dist``, else ``"unknown"``."""
+        """Determine the version to report.
+
+        Returns:
+            ``version=`` if given, else the installed version of ``dist``,
+            else ``"unknown"``.
+        """
         if self.version:
             return self.version
         from importlib.metadata import PackageNotFoundError, version
@@ -539,11 +905,19 @@ class AXI(Group):
             return "unknown"
 
     def exec_path(self) -> str:
-        """Path of the executable this run was started from (for hooks)."""
+        """Path of the executable this run was started from.
+
+        Returns:
+            The program path recorded by the current run, for hooks.
+        """
         return self._prog
 
     def run(self, argv: Sequence[str] | None = None) -> NoReturn:
-        """Entry point: run with ``sys.argv`` and exit."""
+        """Entry point: run with ``sys.argv`` and exit.
+
+        Args:
+            argv: The arguments to run with; defaults to ``sys.argv[1:]``.
+        """
         try:
             code = self.main(argv, out=sys.stdout, err=sys.stderr)
             sys.stdout.flush()
@@ -564,7 +938,13 @@ class AXI(Group):
     ) -> Result:
         """Run in-process like a shell would and capture the output (for tests).
 
-        The first call also runs ``validate()``, so docstring drift fails tests.
+        Args:
+            args: The arguments as a string or a sequence.
+            prog: The program name to record; defaults to the app name.
+
+        Returns:
+            The captured ``Result``. The first call also runs ``validate()``,
+            so docstring drift fails tests.
         """
         if not self._validated:
             self.validate()
@@ -587,7 +967,17 @@ class AXI(Group):
         err: IO[str],
         prog: str | None = None,
     ) -> int:
-        """Run once and return the exit code. Never raises for expected failures."""
+        """Run once and return the exit code.
+
+        Args:
+            argv: The arguments to run with; defaults to ``sys.argv[1:]``.
+            out: The stream to write output to.
+            err: The stream to write errors to.
+            prog: The program name to record; defaults to ``sys.argv[0]``.
+
+        Returns:
+            The exit code. Never raises for expected failures.
+        """
         argv = list(sys.argv[1:] if argv is None else argv)
         prog = (
             prog
@@ -623,6 +1013,20 @@ class AXI(Group):
         stderr: IO[str],
         program: str,
     ) -> int:
+        """Walk the command tree and execute what the arguments select.
+
+        Args:
+            argv: The arguments after the program name.
+            stdout: The stream to write output to.
+            stderr: The stream to write errors to.
+            program: The program name as invoked.
+
+        Returns:
+            The exit code.
+
+        Raises:
+            UsageError: For unknown flags or commands.
+        """
         if not argv:
             if self.home_command is None:
                 _write(stdout, group_help(self))
@@ -682,6 +1086,22 @@ class AXI(Group):
         *,
         header: str | None = None,
     ) -> int:
+        """Parse arguments for *cmd*, run it, and write the rendered output.
+
+        Args:
+            cmd: The command to execute.
+            remaining: The arguments after the command name.
+            stdout: The stream to write output to.
+            stderr: The stream to write errors to.
+            header: Optional text to prepend to the output (used by the home
+                view).
+
+        Returns:
+            The exit code.
+
+        Raises:
+            UsageError: For invalid flag values.
+        """
         values, controls = parse_argv(
             remaining,
             cmd.params,
@@ -702,6 +1122,9 @@ class AXI(Group):
         fields = cmd.plan.resolve_fields(controls.fields)
 
         result, extras = cmd.invoke(values)
+
+        if cmd.controls.paginate and not cmd.pages_itself:
+            result, extras = _page_result(cmd, result, extras, controls)
 
         full_command = shlex.join(
             [self.name, *cmd.path.split(), *remaining, "--full"],
@@ -724,5 +1147,42 @@ class AXI(Group):
         return 0
 
 
+def _page_result(
+    cmd: Command,
+    result: object,
+    extras: Extras,
+    controls: Controls,
+) -> tuple[object, Extras]:
+    """Slice a paginated command's list result and record the next page.
+
+    Args:
+        cmd: The command that ran.
+        result: The command's data; only lists are paged, anything else
+            passes through untouched.
+        extras: The extras collected during the run.
+        controls: The parsed control flags, with ``limit``/``offset``.
+
+    Returns:
+        The page to render, with ``total`` and a next-page suggestion set.
+    """
+    if not isinstance(result, (list, tuple)):
+        return result, extras
+    items = list(cast("Sequence[object]", result))
+    offset = controls.offset or 0
+    limit = controls.limit if controls.limit is not None else DEFAULT_PAGE_SIZE
+    shown = items[offset : offset + limit]
+    extras.total = len(items)
+    if offset + len(shown) < len(items):
+        step = f"{shlex.join([cmd.parent.root.name, *cmd.path.split()])} --offset {offset + limit}"
+        extras.next_steps.insert(0, step)
+    return shown, extras
+
+
 def _write(stream: IO[str], text: str) -> None:
+    """Write *text* to *stream*, ensuring it ends with a newline.
+
+    Args:
+        stream: The stream to write to.
+        text: The text to write.
+    """
     stream.write(text if text.endswith("\n") else text + "\n")

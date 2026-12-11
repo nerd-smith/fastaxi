@@ -18,13 +18,13 @@ uv run basedpyright
 
 ## Documentation
 
-The site is built with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/). Pages
-live in `docs/`, and the [API reference](reference.md) is generated from the docstrings in
-`src/`.
+The site is built with [Zensical](https://zensical.org/), the successor to MkDocs
+Material. Pages live in `docs/`, the configuration is in `zensical.toml`, and the
+[API reference](reference.md) is generated from the docstrings in `src/`.
 
 ```
-uv run --group docs mkdocs serve           # preview at http://127.0.0.1:8000, reloads on save
-uv run --group docs mkdocs build --strict  # what CI runs; broken links fail the build
+uv run --group docs zensical serve           # preview at http://127.0.0.1:8000, reloads on save
+uv run --group docs zensical build --strict  # what CI runs; broken links fail the build
 ```
 
 Every push to `main` builds the site and publishes it to GitHub Pages

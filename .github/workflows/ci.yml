@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv tool install pre-commit
+      # Runs the hooks from .pre-commit-config.yaml (ruff-format,
+      # add-trailing-comma) against every file in the repo.
+      - run: pre-commit run --all-files
+      - run: uv sync --group dev
+      # Style/lint gate: ruff check with the rules from pyproject.toml
+      # (D1 docstrings, TID252 import ban, plus ruff's defaults).
+      - run: uv run ruff check
+      # Type gate: basedpyright in strict mode over src, tests and examples.
+      - run: uv run basedpyright
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mirrors the version range fastaxi supports (requires-python
+        # >=3.11 and the trove classifiers in pyproject.toml).
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --group dev --python ${{ matrix.python-version }}
+      # Coverage is measured on every run via addopts in pyproject.toml;
+      # --cov-fail-under=80 fails the job if total coverage drops below 80%.
+      - run: uv run pytest
+      # The example app is part of the public contract; test it too.
+      - name: Test the todo-axi example
+        working-directory: examples/todo_axi
+        run: uv sync --group dev --python ${{ matrix.python-version }} && uv run pytest
+
+  # The docs build check lives in docs.yml, which runs `zensical build
+  # --strict` on every pull request and deploys to GitHub Pages on main.

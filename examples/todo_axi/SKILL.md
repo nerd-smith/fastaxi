@@ -14,6 +14,7 @@ Track todos for the current project.
 - Output is TOON or CSV, not JSON. List commands print a `count:` line with the total.
 - List commands show a few fields by default; pass `--fields a,b` or `--fields all` for more.
 - Long text is truncated; the output says so and suggests the same command with `--full`.
+- Paginated commands take `--limit` and `--offset`; when a list is cut short, the output suggests the next page.
 - Errors are printed on stdout with a hint. Exit code 1 means the command failed; 2 means it was called wrongly (unknown flag, bad value).
 - Commands never prompt. Re-running a mutation that already happened is a no-op.
 - Run `todo-axi <command> --help` for any command's flags.

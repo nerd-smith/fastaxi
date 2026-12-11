@@ -33,15 +33,14 @@ See the [Quickstart](quickstart.md) for the full program, including the `Todo` m
 uv add fastaxi
 ```
 
-fastaxi needs Python 3.10 or later.
-
 ## Where to next
 
 - **[Quickstart](quickstart.md)**: a complete small tool, and how to run it.
 - **[Building AXIs](building-axis.md)**: return types, output, flags, errors and help text.
 - **[Connecting to coding agents](coding-agents.md)**: session hooks and Agent Skills for
   Claude Code, Codex and OpenCode.
-- **[Agent-framework tools](tools.md)**: the same commands as PydanticAI, LangChain or OpenAI
-  Agents SDK tools.
-- **[Testing](testing.md)**: run your tool in-process from pytest.
+- **[Agent-framework tools](tools.md)**: your CLI as one tool for PydanticAI, LangChain or the
+  OpenAI Agents SDK.
+- **[Dependency Injection](dependencies.md)**: inject factories, generators, and overrides.
+- **[Testing](testing.md)**: call your command functions from pytest.
 - **[API reference](reference.md)**: every public class and function.

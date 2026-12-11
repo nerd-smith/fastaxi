@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Built-in pagination** - ``@app.command(paginate=True)`` adds ``--limit`` (default 50) and ``--offset`` (default 0) to a list command. fastaxi slices the returned list, reports an exact ``count: N of M total``, and suggests the next page (``help[n]: <cmd> --offset N``) when more items remain. A command that declares ``limit`` and ``offset`` parameters itself pages at the source instead: fastaxi passes the values in and leaves slicing to it. Declaring only one of the two is a ``DefinitionError``.
+
+- **Dependency injection** — ``Depends()``, ``app.provide()``, and ``dependency_overrides``. Parameters marked with ``Annotated[T, Depends(factory)]`` or defaulting to ``Depends(factory)`` are resolved from callable factories instead of CLI arguments. Supports recursive sub-dependencies, per-invocation caching (``use_cache=True``), fresh instances (``use_cache=False``), yield-based teardown via generator dependencies, and override by callable identity or type for testing. Providers can also be registered globally via ``app.provide(Type)(factory)`` and resolved with bare ``Depends()`` that matches by type. See [Dependency Injection](dependencies.md).
+
+### Examples & documentation
+
+- **Todo AXI example demonstrates DI** — the home view's clock is now injected via ``Annotated[date, Depends(get_today)]`` instead of calling ``store.today()``, and the example's tests pass ``today`` straight to ``home()`` instead of monkeypatching.
+- **Testing docs lead with direct function calls** — ``docs/testing.md`` now teaches importing a command and calling it, asserting on the data it returns, its ``Response`` extras, and the ``AxiError`` or ``ValidationError`` it raises. ``app.invoke()`` is kept as a short secondary section for checking the CLI surface (flags, ``--help``, exit codes), and ``app.check()`` covers docstring drift. The example's tests were rewritten the same way: ``examples/todo_axi/tests/test_todo_axi.py`` calls ``home()``, ``list_todos()``, ``view()``, ``add()`` and ``close()`` directly, with an autouse fixture resetting the store.
+- **uv workspace** — ``examples/todo_axi`` is now a workspace member of the root project (``[tool.uv.workspace]``), resolved from the local checkout via ``tool.uv.sources``. Its standalone ``uv.lock`` is gone; run ``uv`` commands from the example directory as before and they use the root lockfile. The fastaxi version is bumped to ``0.3.0`` to match the DI release this example targets.
+
+### Changed
+
+- **Agent-framework tools are now a single function** — ``app.tools()`` (one function per
+  command, with ``tool_spec``, ``ToolSpec`` and ``AxiToolError``) is replaced by ``app.tool()``,
+  which returns one function that acts like the CLI: it takes the command line as a single
+  string, parses it exactly like the shell would, and returns the CLI's text output. An empty
+  string runs the overview; errors come back as text.
+- **Removed the ``items_key`` command option** — ``@app.command(items_key=...)`` and ``@app.home(items_key=...)`` are gone. The key list output appears under is now always derived from the return annotation: a plural snake_case of the record type (``list[Todo]`` → ``todos``), falling back to ``items`` for lists without a record type.
+
+
 ## [0.2.0] — 2026-12-02
 
 ### Changed

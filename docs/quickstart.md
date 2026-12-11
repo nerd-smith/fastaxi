@@ -28,7 +28,7 @@ Steps 2 to 6 add the rest of the file, in order.
 ```python
 from fastaxi import AXI
 
-app = AXI(
+todo_axi = AXI(
     "todo-axi",
     description="Track todos for the current project",
     version="0.1.0",
@@ -358,9 +358,9 @@ After changing `todo.py`, run `uv tool install . --reinstall` to update the inst
   groups and async commands.
 - [Connecting to coding agents](coding-agents.md): install session hooks and an Agent Skill
   with `todo-axi setup`.
-- [Agent-framework tools](tools.md): hand the same commands to PydanticAI, LangChain or the
-  OpenAI Agents SDK.
-- [Testing](testing.md): run the tool from pytest.
+- [Agent-framework tools](tools.md): hand the CLI to PydanticAI, LangChain or the OpenAI
+  Agents SDK as one tool.
+- [Testing](testing.md): test your commands as the plain functions they are.
 
 A fuller version of this tool, split into modules, with dates, comments, a create command and
 tests, lives in

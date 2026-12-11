@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest a new feature or improvement
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement! Before filing, please check that
+        it isn't already covered in the [docs](https://nerd-smith.github.io/fastaxi/).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What problem does this solve? Is it always a problem, or only in certain cases?
+      placeholder: When building a CLI for agents, I always have to ...
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What you want to happen. Code snippets are welcome.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or alternative designs you have considered.
+    validations:
+      required: false
+  - type: checkboxes
+    id: axi-principles
+    attributes:
+      label: AXI fit
+      options:
+        - label: I have checked that this fits the [AXI principles](https://axi.md) (compact output, structured errors, agent-friendly defaults).
+          required: false

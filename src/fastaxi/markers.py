@@ -5,16 +5,19 @@ Model fields::
     id: Annotated[int, Default]
     body: Annotated[str, Truncate(500)]
 
-Command parameters::
+Command parameters and dependency injection::
 
     id: Annotated[int, Arg(help="Todo id")]
     assignee: Annotated[str | None, Flag(aliases=["-a"])] = None
+    store: Annotated[Store, Depends(get_store)] = None
+    config: Annotated[Config, Depends()] = Depends()  # resolve by type
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 
 class _DefaultMarker:
@@ -139,3 +142,48 @@ class Flag(ParamInfo):
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "aliases", tuple(self.aliases))
+
+
+@dataclass(frozen=True)
+class Injection:
+    """What ``Depends(...)`` returns; matched by ``isinstance`` in callers."""
+
+    dependency: Callable[..., Any] | None = None
+    use_cache: bool = True
+
+
+def Depends(
+    dependency: Callable[..., Any] | None = None,
+    *,
+    use_cache: bool = True,
+) -> Any:
+    """Resolve this parameter by calling ``dependency`` instead of reading argv.
+
+    Accepts three forms::
+
+        Annotated[Store, Depends(get_store)]   # explicit callable
+        Annotated[Config, Depends()]           # resolve Config from providers
+        config: Config = Depends(get_config)   # FastAPI-style default
+
+    ``use_cache=True`` (default) runs each callable once per invocation regardless
+    of how many parameters request it; set ``use_cache=False`` to force a fresh
+    instance every time. For teardown on cleanup, make the dependency a generator
+    that yields a single value.
+
+    Example:
+        ```python
+        from typing import Annotated
+        from fastaxi import AXI, Depends
+
+        todo_axi = AXI("todo-axi")
+
+        def get_db() -> Db:         # heavy work here
+            return Db.connect()
+
+        @todo_axi.command(name="search")
+        def search(query: str, db: Annotated[Db, Depends(get_db)]) -> list[Result]:
+            "Search with pre-wired database."
+            return db.query(query)
+        ```
+    """
+    return Injection(dependency=dependency, use_cache=use_cache)

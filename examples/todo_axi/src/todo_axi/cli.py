@@ -1,31 +1,43 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
-from fastaxi import AXI, AxiError, Flag, Response
+from fastaxi import AXI, AxiError, Depends, Flag, Response
 
 from . import store
 from .models import CloseResult, NewTodo, Status, Todo, TodoDetail
 
-app = AXI(
+todo_axi = AXI(
     "todo-axi",
     description="Track todos for the current project",
     version="0.1.0",
 )
 
 
-@app.home(next_steps=["{bin} view <id>", "{bin} add --title <title>"])
-def home() -> tuple[list[Todo], Response]:
+def get_today() -> date:
+    """Today's date, injected into commands that need a clock.
+
+    Tests call the command directly and pass ``today`` themselves, so this
+    provider only runs when the command goes through the CLI.
+    """
+    return date.today()
+
+
+@todo_axi.home(next_steps=["{bin} view <id>", "{bin} add --title <title>"])
+def home(
+    today: Annotated[date, Depends(get_today)],
+) -> tuple[list[Todo], Response]:
     """Open todos, with an overdue count."""
     todos = store.query(status=Status.open)
-    overdue = sum(1 for t in todos if t.due and t.due < store.today())
+    overdue = sum(1 for t in todos if t.due and t.due < today)
     return todos[:10], Response(
         total=len(todos),
         summary={"overdue": overdue},
     )
 
 
-@app.command(name="list", next_steps=["{bin} view <id>"])
+@todo_axi.command(name="list", next_steps=["{bin} view <id>"])
 def list_todos(
     status: Status = Status.open,
     assignee: Annotated[
@@ -53,7 +65,7 @@ def list_todos(
     )
 
 
-@app.command()
+@todo_axi.command()
 def view(id: int) -> TodoDetail:
     """Show one todo with its body and comments.
 
@@ -70,7 +82,7 @@ def view(id: int) -> TodoDetail:
     return todo
 
 
-@app.command()
+@todo_axi.command()
 def add(todo: NewTodo) -> TodoDetail:
     """Create a todo.
 
@@ -80,7 +92,7 @@ def add(todo: NewTodo) -> TodoDetail:
     return store.create(todo)
 
 
-@app.command()
+@todo_axi.command()
 def close(id: int) -> CloseResult:
     """Mark a todo done. Safe to repeat.
 

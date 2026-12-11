@@ -134,6 +134,37 @@ $ todo-axi list --assignee carol
 result: no open todos assigned to carol
 ```
 
+## Pagination
+
+Long lists are paged by the framework. `paginate=True` adds `--limit` and `--offset` to a
+list command, and fastaxi slices the list it gets, so the count is exact and the output suggests
+the next page:
+
+```python
+@app.command(name="list", paginate=True)
+def list_todos(status: str = "open") -> list[Todo]:
+    """List todos."""
+    return db.query(status)
+```
+
+```
+$ todo-axi list --limit 2
+id,title,status
+41,Fix login redirect,open
+42,"Write docs, examples",open
+count: 2 of 213 total
+help[1]: todo-axi list --offset 2
+```
+
+- The defaults are `--limit 50` and `--offset 0`. The whole list is still fetched and then
+  sliced, which suits small and medium data; the count is exact because fastaxi saw every item.
+- When more items remain, the output suggests the same command with the next `--offset`, so an
+  agent can page through without guessing.
+- To page at the source instead - for expensive queries - declare `limit: int` and
+  `offset: int` parameters yourself. fastaxi passes the values in and does not slice; set
+  `Response.total` so the count stays exact, and suggest the next page yourself. Declaring
+  only one of the two is a definition error.
+
 ## The home view
 
 `@app.home` registers what the tool shows when it runs with no arguments. Instead of a usage
@@ -142,16 +173,26 @@ example app's home view lists open todos, with a total and an overdue count from
 `Response`:
 
 ```python
+def get_today() -> date:
+    return date.today()
+
+
 @app.home(next_steps=["{bin} view <id>", "{bin} add --title <title>"])
-def home() -> tuple[list[Todo], Response]:
+def home(
+    today: Annotated[date, Depends(get_today)],
+) -> tuple[list[Todo], Response]:
     """Open todos, with an overdue count."""
     todos = store.query(status=Status.open)
-    overdue = sum(1 for t in todos if t.due and t.due < store.today())
+    overdue = sum(1 for t in todos if t.due and t.due < today)
     return todos[:10], Response(
         total=len(todos),
         summary={"overdue": overdue},
     )
 ```
+
+The `today` parameter is injected with `Depends(get_today)` rather than parsed
+from the command line — see [Dependency Injection](dependencies.md). Tests call
+`home(today=date(2026, 11, 25))` directly, so the clock is just an argument.
 
 ```
 $ todo-axi
@@ -381,3 +422,29 @@ async def repo_ls() -> list[Repo]:  # async commands work too
 ```
 $ my-axi repo ls
 ```
+
+
+## Dependency Injection
+
+For parameters that don't come from the command line - databases, caches, config objects - use ``Depends``:
+
+```python
+from typing import Annotated
+from fastaxi import AXI, Depends
+
+
+@app.provide(Db)
+def get_db() -> Db:
+    return Db.connect()
+
+
+@app.command(name="list")
+def list_items(
+    limit: int = 50,
+    db: Annotated[Db, Depends()] = None,
+) -> list[Item]:
+    """List items. Injected db is resolved from providers."""
+    return db.fetch(limit=limit)
+```
+
+The injected parameter does not appear in usage or help. See [Dependency Injection](dependencies.md) for full details.

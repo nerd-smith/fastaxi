@@ -8,6 +8,11 @@ It ships with seed data so it works out of the box and serves as both a runnable
 
 ## Quick start
 
+> **Note:** this example is a member of the fastaxi uv workspace (see the
+> root `pyproject.toml`), so `uv` commands run from this directory use the
+> workspace lockfile and the local fastaxi checkout — no separate install
+> needed.
+
 ### 1. Run the demo
 
 ```bash
@@ -177,18 +182,17 @@ uv run python -m todo_axi list --help
 ```
 examples/todo_axi/
 ├── SKILL.md                # Agent skill documentation (rendered by fastaxi)
-├── pyproject.toml          # Standalone package config
-├── uv.lock                 # Deterministic dependency lockfile
+├── pyproject.toml          # Workspace member package config
 ├── README.md               # This file
-└── src/
-    └── todo_axi/
-        ├── __init__.py
-        ├── __main__.py     # Entry point: `python -m todo_axi`
-        ├── cli.py          # Command definitions (the AXI app)
-        ├── models.py       # Pydantic models for todos
-        ├── store.py        # In-memory store with seed data
-        └── tests/
-            └── test_todo_axi.py   # End-to-end tests
+├── src/
+│   └── todo_axi/
+│       ├── __init__.py
+│       ├── __main__.py     # Entry point: `python -m todo_axi`
+│       ├── cli.py          # Command definitions (the AXI app)
+│       ├── models.py       # Pydantic models for todos
+│       └── store.py        # In-memory store with seed data
+└── tests/
+    └── test_todo_axi.py    # Tests of the command functions
 ```
 
 ---
@@ -198,6 +202,7 @@ examples/todo_axi/
 This example demonstrates what fastaxi enables:
 
 - **No argument-parsing boilerplate** — typed functions + Pydantic models become CLI commands automatically.
+- **Dependency injection** — the home view's clock comes from `Depends(get_today)` instead of a CLI flag; tests pass `today` straight to `home()`.
 - **Built-in output formats** — CSV for tabular data, TOON for structured/nested data and compact LLM prompts. Use `--format csv|toon` on any collection query.
 - **Skill generation** — `app.render_skill()` produces agent-compatible markdown from docstrings.
 - **Error handling** — bad input exits with code 2 and suggests corrections; command errors exit with code 1.

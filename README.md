@@ -1,5 +1,11 @@
 # fastaxi
 
+[![CI](https://github.com/nerd-smith/fastaxi/actions/workflows/ci.yml/badge.svg)](https://github.com/nerd-smith/fastaxi/actions/workflows/ci.yml)
+[![Docs](https://github.com/nerd-smith/fastaxi/actions/workflows/docs.yml/badge.svg)](https://github.com/nerd-smith/fastaxi/actions/workflows/docs.yml)
+[![PyPI](https://img.shields.io/pypi/v/fastaxi)](https://pypi.org/project/fastaxi/)
+[![Python](https://img.shields.io/pypi/pyversions/fastaxi)](https://pypi.org/project/fastaxi/)
+[![License: MIT](https://img.shields.io/pypi/l/fastaxi)](LICENSE)
+
 Build [AXI](https://axi.md) (Agent eXperience Interface) command-line tools from typed Python
 functions.
 
@@ -17,8 +23,6 @@ LangChain, the OpenAI Agents SDK, ...) as tools.
 uv add fastaxi
 ```
 
-fastaxi needs Python 3.10 or later.
-
 ## Example
 
 ```python
@@ -28,7 +32,7 @@ from pydantic import BaseModel
 
 from fastaxi import AXI, Default
 
-app = AXI("todo-axi", description="Track todos for the current project")
+todo_axi = AXI("todo-axi", description="Track todos for the current project")
 
 
 class Todo(BaseModel):
@@ -38,7 +42,7 @@ class Todo(BaseModel):
     assignee: str | None = None  # available with --fields
 
 
-@app.command(name="list", next_steps=["{bin} view <id>"])
+@todo_axi.command(name="list", next_steps=["{bin} view <id>"])
 def list_todos(status: str = "open") -> list[Todo]:
     """List todos.
 
@@ -72,6 +76,6 @@ A complete version lives in [examples/todo_axi](examples/todo_axi).
   flags, errors and help text.
 - [Connecting to coding agents](https://nerd-smith.github.io/fastaxi/coding-agents/): session
   hooks and Agent Skills for Claude Code, Codex and OpenCode.
-- [Agent-framework tools](https://nerd-smith.github.io/fastaxi/tools/): the same commands as
-  PydanticAI, LangChain or OpenAI Agents SDK tools.
+- [Agent-framework tools](https://nerd-smith.github.io/fastaxi/tools/): your CLI as one tool
+  for PydanticAI, LangChain or the OpenAI Agents SDK.
 - [API reference](https://nerd-smith.github.io/fastaxi/reference/)

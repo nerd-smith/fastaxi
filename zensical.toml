@@ -1,0 +1,67 @@
+[project]
+site_name = "fastaxi"
+site_description = "Build AXI (Agent eXperience Interface) CLIs from typed Python functions"
+site_url = "https://nerd-smith.github.io/fastaxi/"
+repo_url = "https://github.com/nerd-smith/fastaxi"
+repo_name = "nerd-smith/fastaxi"
+edit_uri = "edit/main/docs/"
+
+nav = [
+    { "Home" = "index.md" },
+    { "Quickstart" = "quickstart.md" },
+    { "Guide" = [
+        { "Building AXIs" = "building-axis.md" },
+        { "Dependency Injection" = "dependencies.md" },
+        { "Connecting to coding agents" = "coding-agents.md" },
+        { "Agent-framework tools" = "tools.md" },
+        { "Testing" = "testing.md" },
+    ] },
+    { "API reference" = "reference.md" },
+    { "Development" = "development.md" },
+]
+
+[project.theme]
+# The classic variant keeps the Material for MkDocs look the site was built with.
+variant = "classic"
+features = [
+    "content.code.copy",
+    "navigation.footer",
+    "navigation.sections",
+    "search.suggest",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+admonition = {}
+tables = {}
+toc.permalink = true
+pymdownx.highlight = {}
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+
+[project.plugins.mkdocstrings]
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "google"
+filters = ["!^_"]
+heading_level = 3
+members_order = "source"
+merge_init_into_class = true
+separate_signature = true
+show_root_heading = true
+show_signature_annotations = true
+show_source = false

@@ -12,7 +12,11 @@ Everything below is importable from `fastaxi`, unless its heading says otherwise
 
 ::: fastaxi.Result
 
-::: fastaxi.axi.Invoke
+### Application methods
+
+::: fastaxi.AXI.provide
+
+::: fastaxi.AXI.dependency_overrides
 
 ## Command output
 
@@ -28,6 +32,13 @@ Everything below is importable from `fastaxi`, unless its heading says otherwise
 
 ::: fastaxi.Flag
 
+
+## Dependency injection
+
+::: fastaxi.Depends
+
+::: fastaxi.Injection
+
 ## Errors
 
 ::: fastaxi.AxiError
@@ -38,8 +49,4 @@ Everything below is importable from `fastaxi`, unless its heading says otherwise
 
 ## Tools
 
-::: fastaxi.tools.tool_spec
-
-::: fastaxi.tools.ToolSpec
-
-::: fastaxi.tools.AxiToolError
+::: fastaxi.AXI.tool

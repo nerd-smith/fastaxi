@@ -1,236 +1,163 @@
-"""End-to-end: the todo-axi example, as an agent would use it, and its committed skill."""
+"""The example's commands, tested as the plain functions they are."""
 
 from datetime import date
 from pathlib import Path
 
 import pytest
+from fastaxi import AxiError
+from pydantic import ValidationError
 
-from fastaxi.axi import Invoke
+from todo_axi import store
+from todo_axi.cli import add, close, home, list_todos, todo_axi, view
+from todo_axi.models import NewTodo, Status
 
 EXAMPLE_ROOT = Path(__file__).resolve().parent.parent
 
 
-@pytest.fixture
-def run(monkeypatch: pytest.MonkeyPatch) -> Invoke:
-    from todo_axi import store
-    from todo_axi.cli import app
-
-    monkeypatch.setattr(store, "today", lambda: date(2026, 11, 25))
-    return app.invoke
-
-
-def test_home_is_content_first(run: Invoke) -> None:
+@pytest.fixture(autouse=True)
+def reset_store() -> None:
     """
-    GIVEN the todo-axi example with three open todos, one overdue
-    WHEN it runs with no arguments
-    THEN it shows the tool, its description, the open todos with an overdue
-        count, and next steps
+    GIVEN the example's in-memory store, which commands mutate
+    WHEN any test runs
+    THEN it starts from the seed todos, so test order does not matter
     """
-    r = run([])
-    assert r.exit_code == 0
-    # Bin path varies between editable and standalone installs
-    assert "description: Track todos for the current project\n" in r.stdout
-    assert "count: 3 of 3 total\n" in r.stdout
-    assert "overdue: 1\n" in r.stdout
-    assert "todos[3]{id,title,status,due}:\n" in r.stdout
-    assert "41,Fix login redirect,open,2026-11-24\n" in r.stdout
-    assert '"Write docs, examples",open,2026-12-01\n' in r.stdout
-    assert "45,Upgrade pydantic,open,null\n" in r.stdout
-    assert "help[2]: todo-axi view <id>,todo-axi add --title <title>\n" in r.stdout
+    store.reset()
 
 
-def test_list_is_csv_with_metadata_on_stderr(run: Invoke) -> None:
+def test_home_counts_what_is_overdue() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN todos are listed for one assignee with chosen fields
-    THEN the rows are CSV on stdout, and the count and next steps go to stderr
+    GIVEN three open todos, one of which was due before 2026-11-25
+    WHEN the home view runs with that date injected
+    THEN it returns the open todos and reports the overdue count
     """
-    r = run("list --assignee alice --fields id,title,due")
-    assert r.exit_code == 0
-    assert (
-        r.stdout
-        == "id,title,due\n41,Fix login redirect,2026-11-24\n45,Upgrade pydantic,\n"
-    )
-    assert r.stderr == "count: 2 of 2 total\nhelp[1]: todo-axi view <id>\n"
+    todos, response = home(today=date(2026, 11, 25))
+    assert [todo.id for todo in todos] == [41, 42, 45]
+    assert response.total == 3
+    assert response.summary["overdue"] == 1
 
 
-def test_list_format_override_and_limit(run: Invoke) -> None:
+def test_list_filters_by_assignee() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN todos are listed with --format toon --limit 1
-    THEN one of the 3 open todos is shown as TOON, with nothing on stderr
+    GIVEN todos assigned to alice, bob and nobody
+    WHEN the list command filters by assignee
+    THEN it returns only alice's open todos, and counts them all
     """
-    r = run("list --format toon --limit 1")
-    assert r.stdout.startswith(
-        "count: 1 of 3 total\ntodos[1]{id,title,status,due}:\n  41,",
-    )
-    assert r.stderr == ""
+    todos, response = list_todos(assignee="alice")
+    assert [todo.id for todo in todos] == [41, 45]
+    assert response.total == 2
 
 
-def test_list_alias_and_all_fields(run: Invoke) -> None:
+def test_list_filters_by_status() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN todos are listed with the -a alias, a status and --fields all
-    THEN every field of the matching todo is shown
+    GIVEN open and done todos
+    WHEN the list command asks for done todos
+    THEN it returns only the done one, whichever assignee it belongs to
     """
-    r = run("list -a bob --status done --fields all")
-    assert (
-        r.stdout
-        == "id,title,status,due,assignee,priority\n40,Set up CI,done,,bob,3\n"
-    )
+    todos, _ = list_todos(status=Status.done)
+    assert [(todo.id, todo.title) for todo in todos] == [(40, "Set up CI")]
 
 
-def test_empty_state(run: Invoke) -> None:
+def test_the_limit_applies_to_the_rows_not_the_count() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN todos are listed for an assignee who has none
-    THEN it succeeds and says no open todos are assigned to them
+    GIVEN three open todos
+    WHEN the list command is limited to one row
+    THEN it returns the first todo, while the total still says three
     """
-    r = run("list --assignee carol")
-    assert (r.exit_code, r.stdout) == (
-        0,
-        "result: no open todos assigned to carol\n",
-    )
+    todos, response = list_todos(limit=1)
+    assert [todo.id for todo in todos] == [41]
+    assert response.total == 3
 
 
-def test_detail_truncates_with_hint(run: Invoke) -> None:
+def test_an_empty_list_says_what_is_missing() -> None:
     """
-    GIVEN the todo-axi example with a todo that has a long body and comments
-    WHEN the todo is viewed, with and without --full
-    THEN the body is cut, ending in how much was kept, with a hint to rerun
-        with --full, and comments form a table
-    AND with --full the whole body is shown, with no count or hint
+    GIVEN an assignee who has no open todos
+    WHEN the list command filters by that assignee
+    THEN it returns nothing, and says so in as many words
     """
-    r = run("view 42")
-    assert 'explaining when CSV is ch\u2026 (200 of 347 chars)"\n' in r.stdout
-    assert r.stdout.endswith("help[1]: todo-axi view 42 --full\n")
-    assert (
-        '  bob,"2026-11-20T14:02:00Z",Started on the quickstart\n' in r.stdout
-    )
-
-    full = run("view 42 --full")
-    assert "chars)" not in full.stdout and "help" not in full.stdout
+    todos, response = list_todos(assignee="carol")
+    assert todos == []
+    assert response.empty == "no open todos assigned to carol"
 
 
-def test_close_is_idempotent(run: Invoke) -> None:
+def test_view_returns_the_detail_with_its_comments() -> None:
     """
-    GIVEN the todo-axi example with an open todo
-    WHEN the todo is closed twice
-    THEN the first call closes it and the second succeeds, saying it was already
-        closed
+    GIVEN a todo with a long body and two comments
+    WHEN the view command is called for it
+    THEN it returns the whole body and the comments in order
     """
-    r = run("close 45")
-    assert r.exit_code == 0 and "result: closed\nid: 45\n" in r.stdout
-
-    again = run("close 45")
-    assert (again.exit_code, again.stdout) == (
-        0,
-        "result: already closed\nid: 45\n",
-    )
+    todo = view(42)
+    assert todo.title == "Write docs, examples"
+    assert len(todo.body) == 347
+    assert [comment.author for comment in todo.comments] == ["bob", "alice"]
 
 
-def test_not_found_error(run: Invoke) -> None:
+def test_viewing_a_missing_todo_raises() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN a todo that does not exist is viewed
-    THEN it exits 1 with an error and suggests listing todos
+    GIVEN no todo with id 99
+    WHEN the view command is called for it
+    THEN it raises an AxiError naming the id and suggesting the list command
     """
-    r = run("view 99")
-    assert (r.exit_code, r.stdout) == (
-        1,
-        "error: todo 99 not found\nhelp[1]: todo-axi list\n",
-    )
+    with pytest.raises(AxiError) as caught:
+        view(99)
+    assert caught.value.message == "todo 99 not found"
+    assert caught.value.help == ["todo-axi list"]
+    assert caught.value.code == 1
 
 
-def test_add_with_model_flags(run: Invoke) -> None:
+def test_add_creates_an_open_todo() -> None:
     """
-    GIVEN the todo-axi example, whose add command takes a pydantic model
-    WHEN add is called with the model's fields as flags, with a value out of
-        range, or without a required flag
-    THEN valid flags create the todo
-    AND bad or missing values exit 2 with an error naming the flag
+    GIVEN a valid NewTodo
+    WHEN the add command is called with it
+    THEN it returns the new todo, open and stored under its new id
     """
-    r = run('add --title "Ship v1" --due 2026-12-15')
-    assert r.exit_code == 0
-    assert "title: Ship v1\n" in r.stdout and "due: 2026-12-15\n" in r.stdout
-
-    bad = run("add --title x --priority 9")
-    assert bad.exit_code == 2
-    assert bad.stdout == (
-        "error: invalid value for --priority\nhint: Input should be less than or equal to 5 (got 9)\n"
-    )
-    missing = run("add --due 2026-01-01")
-    assert missing.exit_code == 2
-    assert "error: missing required flag --title" in missing.stdout
+    todo = add(NewTodo(title="Ship v1", due=date(2026, 12, 15)))
+    assert todo.id == 46
+    assert todo.status is Status.open
+    assert store.get(46) == todo
 
 
-def test_unknown_flag(run: Invoke) -> None:
+def test_add_validates_its_model() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN todos are listed with a misspelled flag
-    THEN it exits 2, suggesting the closest flag and listing the valid ones
+    GIVEN a NewTodo with a bounded priority and a required title
+    WHEN it is built with a priority out of range, or without a title
+    THEN pydantic rejects it before the command ever runs
     """
-    r = run("list --state done")
-    assert r.exit_code == 2
-    assert r.stdout == (
-        "error: unknown flag --state\n"
-        "hint: did you mean --status?\n"
-        'flags[5]: "--status","--assignee","--limit","--fields","--format"\n'
-    )
+    with pytest.raises(ValidationError):
+        NewTodo(title="Ship v1", priority=9)
+    with pytest.raises(ValidationError):
+        NewTodo.model_validate({})
 
 
-def test_invalid_enum_and_unknown_field(run: Invoke) -> None:
+def test_close_is_idempotent() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN todos are listed with an invalid status or a misspelled field
-    THEN it exits 2, listing the allowed statuses or suggesting the closest
-        field
+    GIVEN an open todo
+    WHEN the close command is called twice for it
+    THEN the first call closes it and the second says it was already closed
     """
-    r = run("list --status nope")
-    assert (
-        r.exit_code == 2 and "expected one of open, done (got nope)" in r.stdout
-    )
-    f = run("list --fields id,titel")
-    assert f.exit_code == 2
-    assert 'error: unknown field titel\nhint: did you mean title?\nfields[6]: id,title,status,due,assignee,priority\n' in f.stdout
+    assert close(45).result == "closed"
+    assert close(45).result == "already closed"
+    closed = store.get(45)
+    assert closed is not None
+    assert closed.status is Status.done
 
 
-def test_unknown_command(run: Invoke) -> None:
+def test_closing_a_missing_todo_raises() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN a misspelled command is run
-    THEN it exits 2, suggesting the closest command and listing all commands
+    GIVEN no todo with id 99
+    WHEN the close command is called for it
+    THEN it raises an AxiError rather than creating one
     """
-    r = run("lst")
-    assert r.exit_code == 2
-    assert r.stdout == (
-        "error: unknown command lst\nhint: did you mean list?\ncommands[5]: list,view,add,close,setup\n"
-    )
+    with pytest.raises(AxiError, match="todo 99 not found"):
+        close(99)
 
 
-def test_version_and_help(run: Invoke) -> None:
+def test_docstrings_match_the_signatures() -> None:
     """
-    GIVEN the todo-axi example
-    WHEN --version, -v, list --help and --help are run
-    THEN the version is printed
-    AND help shows flags with defaults and aliases, the available fields,
-        examples and command summaries
+    GIVEN the example's commands
+    WHEN their docstrings are checked against their signatures
+    THEN nothing has drifted and no parameter is undocumented
     """
-    assert run("--version").stdout == "0.1.0\n"
-    assert run("-v").stdout == "0.1.0\n"
-    h = run("list --help")
-    assert h.exit_code == 0
-    assert (
-        "  --status <open|done>       Filter by status (default: open)\n"
-        in h.stdout
-    )
-    assert "  --assignee, -a <assignee>  Filter by assignee login\n" in h.stdout
-    assert (
-        "available fields: id,title,status,due,assignee,priority\n" in h.stdout
-    )
-    assert "  todo-axi list --status done\n" in h.stdout
-    top = run("--help")
-    assert "  close  Mark a todo done. Safe to repeat.\n" in top.stdout
+    assert todo_axi.check() == ([], [])
 
 
 def test_example_skill_is_up_to_date() -> None:
@@ -239,9 +166,9 @@ def test_example_skill_is_up_to_date() -> None:
     WHEN the example's skill is rendered
     THEN it matches the committed file
     """
-    from todo_axi.cli import app
-
-    assert (EXAMPLE_ROOT / "SKILL.md").read_text("utf-8") == app.render_skill()
+    assert (EXAMPLE_ROOT / "SKILL.md").read_text(
+        "utf-8",
+    ) == todo_axi.render_skill()
 
 
 def test_skill_render() -> None:
@@ -250,8 +177,6 @@ def test_skill_render() -> None:
     WHEN its skill is rendered
     THEN it has generated frontmatter and a section for list, but none for setup
     """
-    from todo_axi.cli import app
-
-    text = app.render_skill()
-    assert text.startswith("---\nname: todo-axi\ndescription: \"Track todos")
+    text = todo_axi.render_skill()
+    assert text.startswith('---\nname: todo-axi\ndescription: "Track todos')
     assert "### todo-axi list\n" in text and "### todo-axi setup" not in text

@@ -2,7 +2,7 @@
 
 from .axi import AXI, Command, Group, Result
 from .errors import AxiError, DefinitionError, UsageError
-from .markers import Arg, Default, Flag, Truncate
+from .markers import Arg, Default, Depends, Flag, Injection, Truncate
 from .response import Response
 
 __all__ = [
@@ -12,8 +12,10 @@ __all__ = [
     "Command",
     "Default",
     "DefinitionError",
+    "Depends",
     "Flag",
     "Group",
+    "Injection",
     "Response",
     "Result",
     "Truncate",

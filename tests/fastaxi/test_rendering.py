@@ -44,14 +44,14 @@ BOOKS = [
 
 
 def make_app() -> AXI:
-    app = AXI("lib")
+    lib_axi = AXI("lib-axi")
 
-    @app.command(name="books")
+    @lib_axi.command(name="books")
     def books() -> list[Book]:
         """Books."""
         return BOOKS
 
-    @app.command()
+    @lib_axi.command()
     def book(id: int) -> Book:
         """One book.
 
@@ -60,27 +60,27 @@ def make_app() -> AXI:
         """
         return BOOKS[id - 1]
 
-    @app.command()
+    @lib_axi.command()
     def pairs() -> list[Pair]:
         """Pairs."""
         return [Pair("a", 1), Pair("b")]
 
-    @app.command()
+    @lib_axi.command()
     def rows() -> list[Row]:
         """Rows."""
         return [{"id": 1, "name": "x"}]
 
-    @app.command()
+    @lib_axi.command()
     def plain() -> list[Plain]:
         """Plain objects."""
         return [Plain(1, "p", "hidden by default")]
 
-    @app.command()
+    @lib_axi.command()
     def untyped():
         """No annotation."""
         return [Book(3, "Ulysses", date(1922, 2, 2))]
 
-    return app
+    return lib_axi
 
 
 @pytest.fixture
