@@ -25,7 +25,7 @@ jobs:
       - run: uv sync --group docs
       # --strict turns broken links and bad references into errors
       - run: uv run zensical build --strict
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
